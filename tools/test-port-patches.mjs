@@ -12,20 +12,74 @@ const tool = fileURLToPath(new URL('./port-patches.mjs', import.meta.url));
 const dir = mkdtempSync(join(tmpdir(), 'port-test-'));
 // The same code in two builds, every game name renamed (old -> new): JLB->zLB, A9B->r9B, VAg->CBg, wa->ra, p1->m1,
 // or->xr, hLB->xLB, OLB->SLB, qnA->FnA; kmA unchanged.
-const game = n => `var ${n.A9B}=.25,kmA=7;function ${n.JLB}(A,B){return A>B?A-B*.31:0}function ${n.VAg}(A){let B=A*.6;return 1-${n.A9B}*B}` +
+const game = n => `var ${n.X}=3;var ${n.A9B}=.25,kmA=7;function ${n.JLB}(A,B){return A>B?A-B*.31:0}function ${n.VAg}(A){let B=A*.6;return 1-${n.A9B}*B}` +
   `function ${n.wa}(A){return A+19.5}function ${n.p1}(){return"plant-x"}function ${n.or}(A,B){return A||B||83}` +
   `function ${n.hLB}(A,B){A.q=B}function ${n.OLB}(A,B){A.w=B*2}function ${n.qnA}(A){A.z=4}` +
   `function host(A,B,Q){let r={},g=Q;B&&(${n.hLB}(r,g),${n.OLB}(r,g),${n.qnA}(r));return r}`;
-const OLD = { JLB: 'JLB', A9B: 'A9B', VAg: 'VAg', wa: 'wa', p1: 'p1', or: 'or', hLB: 'hLB', OLB: 'OLB', qnA: 'qnA' };
-const NEW = { JLB: 'zLB', A9B: 'r9B', VAg: 'CBg', wa: 'ra', p1: 'm1', or: 'xr', hLB: 'xLB', OLB: 'SLB', qnA: 'FnA' };
+const OLD = { X: 'X', JLB: 'JLB', A9B: 'A9B', VAg: 'VAg', wa: 'wa', p1: 'p1', or: 'or', hLB: 'hLB', OLB: 'OLB', qnA: 'qnA' };
+const NEW = { X: 'z', JLB: 'zLB', A9B: 'r9B', VAg: 'CBg', wa: 'ra', p1: 'm1', or: 'xr', hLB: 'xLB', OLB: 'SLB', qnA: 'FnA' };
+// A second bundle for the patch checks, where the locals are renamed too (A,B,Q -> e,t,a; i -> h), as a minifier does.
+// Zq exists only in the old build.
+const war = {
+  1: 'var Ab=.5;function Zq(A){return A+1}function JLB(A,B){let Q=A*2;return A>B?A-B*.31:Q}' +
+    'function cost(A){return{...A,total:A.n*Ab}}function seven(A){let i=A.list.filter(u=>u.ok).slice(0,3);return i}',
+  2: 'var Xy=.5;function zLB(e,t){let a=e*2;return e>t?e-t*.31:a}' +
+    'function cost(e){return{...e,total:e.n*Xy}}function seven(e){let h=e.list.filter(u=>u.ok).slice(0,3);return h}',
+};
 for (const [b, n] of [['1', OLD], ['2', NEW]]) {
   mkdirSync(join(dir, 'decompiled', `app-${b}`, 'renderer'), { recursive: true });
   writeFileSync(join(dir, 'decompiled', `app-${b}`, 'renderer', 'simulation-worker.bundle.js'), game(n));
+  writeFileSync(join(dir, 'decompiled', `app-${b}`, 'renderer', 'war-theatre-worker.bundle.js'), war[b]);
 }
-mkdirSync(join(dir, 'mod'), { recursive: true });
-writeFileSync(join(dir, 'mod', 'mod.json'), JSON.stringify({ patches: [] }));
+// The patch cases, each with the replace text the port must give and the verdict it must report.
+const CASES = [
+  { what: "a helper's own names stay (parameters and locals that share the game's old local names)", anchor: '*.31:',
+    find: 'return A>B?A-B*.31:Q}', replace: 'return __mymodH(A,B)+Q}function __mymodH(A,B){let e=A-B;return e>0?e:0}',
+    want: 'return __mymodH(e,t)+a}function __mymodH(A,B){let e=A-B;return e>0?e:0}', verdict: 'ok' },
+  { what: 'a name after a spread is renamed', anchor: 'total:',
+    find: 'return{...A,total:A.n*Ab}', replace: 'return{...A,total:A.n*Ab*2}', want: 'return{...e,total:e.n*Xy*2}', verdict: 'ok' },
+  { what: 'a rename onto a name the replace declares is reported', anchor: '.slice(0,3)',
+    find: 'let i=A.list.filter(u=>u.ok).slice(0,3);return i}', replace: 'let i=A.list.filter(u=>u.ok).slice(0,3),h=i.length;return h?i:[]}',
+    verdict: 'CHECK', reason: 'renamed i->h, but the replacement declares its own h' },
+  { what: 'a game name the new build does not have is reported, not ok', anchor: 'total:',
+    find: 'total:A.n*Ab}', replace: 'total:Zq(A.n)*Ab}', verdict: 'CHECK', reason: "name 'Zq' not found" },
+  { what: "the environment's names, the replace's own new names and a key at the start are not reported", anchor: 'total:',
+    find: 'total:A.n*Ab}', replace: 'total:($k4=A.n,console.log($k4),$k4*Ab),Ab(){return 1},get Ab(){return 2}}',
+    want: 'total:($k4=e.n,console.log($k4),$k4*Xy),Ab(){return 1},get Ab(){return 2}}', verdict: 'ok' },
+  { what: 'a regular expression with a quote is read as one piece', anchor: 'total:',
+    find: 'total:A.n*Ab}', replace: 'total:/["]/.test(A.n)?0:A.n*Ab}', want: 'total:/["]/.test(e.n)?0:e.n*Xy}', verdict: 'ok' },
+  { what: 'a game local a helper reads, renamed onto a name the replace declares, is reported', anchor: '.slice(0,3)',
+    find: '.slice(0,3);return i}', replace: '.slice(0,3);let h=5;function __mymodK(){return i}return __mymodK()+h}',
+    verdict: 'CHECK', reason: 'renamed i->h, but the replacement declares its own h' },
+  { what: "an arrow parameter that shares its name with a game local the replace also reads is reported", anchor: '*.31:',
+    find: 'return A>B?A-B*.31:', replace: 'return [A].filter(Q=>Q>0).length?A-B*.31+Q:', verdict: 'CHECK', reason: 'the replacement declares Q' },
+  { what: 'a game name the find renames onto a name the replace declares is reported, used in the replace or not', anchor: '*.31:',
+    find: 'return A>B?A-B*.31:Q}', replace: 'let t=9;return A+t+Q}', verdict: 'CHECK', reason: 'renamed B->t, but the replacement declares its own t' },
+  { what: 'a division after a postfix ++ is not a regular expression', anchor: 'total:',
+    find: 'total:A.n*Ab}', replace: 'total:(A.n++/Ab/2)}', want: 'total:(e.n++/Xy/2)}', verdict: 'ok' },
+  { what: 'a shorthand property keeps its key', anchor: 'total:',
+    find: 'total:A.n*Ab}', replace: 'total:({A}).A.n*Ab}', want: 'total:({A:e}).A.n*Xy}', verdict: 'ok' },
+  { what: 'a replace that starts with name: is reported when the find does not', anchor: 'total:',
+    find: 'total:A.n*Ab}', replace: 'Ab:A.n*Ab}', verdict: 'CHECK', reason: 'starts with Ab:' },
+  { what: 'a name on the line after a break is a new statement, not a label', anchor: 'total:',
+    find: 'total:A.n*Ab}', replace: 'total:(()=>{for(;;){break\nAb}return A.n*Ab})()}', want: 'total:(()=>{for(;;){break\nXy}return e.n*Xy})()}', verdict: 'ok' },
+  { what: 'a shorthand with a default keeps its key', anchor: 'total:',
+    find: 'total:A.n*Ab}', replace: 'total:(({A=1})=>A)(A)*Ab}', want: 'total:(({A:e=1})=>e)(e)*Xy}', verdict: 'ok' },
+  { what: 'a division after a .with(...) member is not a regular expression', anchor: 'total:',
+    find: 'total:A.n*Ab}', replace: 'total:[A].with(0,A)/2+A.n/Ab}', want: 'total:[e].with(0,e)/2+e.n/Xy}', verdict: 'ok' },
+  { what: "a generator helper's own names stay", anchor: '*.31:',
+    find: 'return A>B?A-B*.31:Q}', replace: 'return __mymodG(A)+Q}function* __mymodG(A){yield A}',
+    want: 'return __mymodG(e)+a}function* __mymodG(A){yield A}', verdict: 'ok' },
+];
+mkdirSync(join(dir, 'mod', 'patches'), { recursive: true });
+writeFileSync(join(dir, 'mod', 'mod.json'), JSON.stringify({ patches: ['patches/p.json'] }));
+writeFileSync(join(dir, 'mod', 'patches', 'p.json'), JSON.stringify({ id: 'p', bundle: 'war-theatre-worker.bundle.js',
+  edits: CASES.map(({ anchor, find, replace }) => ({ anchor, find, replace })) }));
 mkdirSync(join(dir, 'tests'), { recursive: true });
 const testSrc = [
+  "const re = /[<\"]|\\$\\{/, quote = '\"';", // a regular expression holding a quote, before the strings below
+  "const fixture = { key: 'X' }, label = 'X Austria', stubX = new Function('X', 'return X+1');",
+  "if (ok) /[\"]/.test(s);", // a regular expression right after the ) of an if
   "const s = text.indexOf('function JLB('), b = text.indexOf(':0}', s) + 3;",
   "if (s < 0) throw new Error('user-cost rate function (JLB) not found');",
   "const f = new Function(`${text.slice(s, b)};return {bYB: JLB, rates: null};`)();",
@@ -49,10 +103,11 @@ writeFileSync(join(dir, 'tests', 'case.test.mjs'), testSrc);
 const out = join(dir, 'out');
 let report;
 try {
-  report = execFileSync(process.execPath, [tool, '1', '2', join(dir, 'mod'), out, join(dir, 'tests')],
+  report = execFileSync(process.execPath, [tool, '--own', '__mymod', '1', '2', join(dir, 'mod'), out, join(dir, 'tests')],
     { env: { ...process.env, PORT_DECOMPILED: join(dir, 'decompiled') }, encoding: 'utf8' });
 } catch (e) { console.log(e.stdout, e.stderr); rmSync(dir, { recursive: true, force: true }); process.exit(1); }
 const got = readFileSync(join(out, 'tests', 'case.test.mjs'), 'utf8');
+const ported = JSON.parse(readFileSync(join(out, 'patches', 'p.json'), 'utf8')).edits;
 rmSync(dir, { recursive: true, force: true });
 
 let failures = 0, checks = 0;
@@ -78,6 +133,23 @@ has("new Function('xr', 'm1', 'return x||xr||2*m1')", 'lower-case stub parameter
 has("new Function('xr', `return x||xr`)", 'a template-literal body: its lower-case parameter is renamed inside it');
 has("'return function(){return 1,r9B}'", 'a name in a function body is not taken for a shorthand property');
 lacks("('JLB'", 'no old stub name left');
+has("const re = /[<\"]|\\$\\{/, quote = '\"';", 'a regular expression with a quote stays as it is');
+checks++; if (got.split('\n').length !== testSrc.split('\n').length || got.endsWith('`')) { failures++; console.log('FAIL the test file keeps its shape (no stray backtick)'); }
+has("{ key: 'X' }, label = 'X Austria'", "a one-letter fixture key and label stay ('X' is a game name)");
+has("new Function('z', 'return z+1')", 'a one-letter stub parameter is renamed');
+has('if (ok) /["]/.test(s);', 'a regular expression after if (...) is read as one, and the file is written');
+
+// Patch edits: the replace text and one verdict per edit.
+const verdicts = [...report.matchAll(/^\s+edit (\d+): (ok|CHECK|FAIL)([^\n]*(?:\n\s{4}- [^\n]*)*)/gm)];
+CASES.forEach((c, i) => {
+  const v = verdicts.filter(m => +m[1] === i + 1);
+  checks++;
+  if (v.length !== 1 || v[0][2] !== c.verdict || (c.reason && !v[0][3].includes(c.reason))) {
+    failures++; console.log(`FAIL patch: ${c.what}: verdict ${v.map(m => m[2] + m[3]).join(' | ') || 'none'}, expected ${c.verdict}${c.reason ? ` (${c.reason})` : ''}`);
+  }
+  if (c.want) { checks++; if (ported[i].replace !== c.want) { failures++; console.log(`FAIL patch: ${c.what}: got ${ported[i].replace}`); } }
+});
+checks++; if (!/16 edits: 10 ok, 6 CHECK, 0 FAIL/.test(report)) { failures++; console.log('FAIL the report ends with the count of each verdict'); }
 console.log(report.trim().split('\n').filter(l => l.startsWith('tests/') || l.startsWith('  ')).join('\n'));
 console.log(failures ? `${failures} of ${checks} checks FAILED` : `all ${checks} checks passed`);
 process.exit(failures ? 1 : 0);

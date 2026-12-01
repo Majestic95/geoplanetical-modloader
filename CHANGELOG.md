@@ -10,6 +10,17 @@
   folder as it is.
   Mods and programs need porting to the new build (their `builds`). The game keeps the same layout as 1.1.5 (the same
   four bundles beside its archive, loaded the same way), so nothing else changes in the loader.
+- **Port tool (`tools/port-patches.mjs`), for mod authors:** each edit now gets one verdict, ok, CHECK or FAIL, and
+  the report ends with their count. An edit is no longer reported "ok" when the tool could not trace one of its names
+  to the new build, when a rename lands on a name the replacement declares itself, or when a name the replacement
+  declares is also a name of the game code around it: it is reported CHECK, with the reason (also when a helper
+  function of the mod cannot be read). A text the tool cannot read exactly is never
+  rewritten: the edit is a FAIL, and such a test file is not written (a "FAIL not written" line). Names bound inside
+  the mod's own helper functions stay as they are (they were renamed like the game's locals, sometimes into a
+  duplicate declaration). A name after a spread (`{...o}`) is ported. Regular expressions are read as one piece: a
+  quote inside one no longer made the tool misread the rest of a file (a stray backtick at its end). In test files, a
+  quoted one-letter fixture key or label ('X', 'A Austria') stays, a test's own locals in code it runs stay, and a
+  name changed in some places of a text but not others is reported.
 - No change to the mod format.
 
 ## 0.10.0 (2026-11-19)

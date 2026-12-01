@@ -178,9 +178,15 @@ mod as not made for that game version until you port it:
    node --max-old-space-size=8000 <loader>/tools/port-patches.mjs [--own <prefix>] <old build> <new build> mods/my-mod ported/ [mods/my-mod/tests]
    ```
 
-   `--own` (repeatable) names prefixes of names your mod defines itself, so they are never renamed. Read the report
-   in `ported/`: every WARN and FAIL needs checking by hand. A warning that a name in your replacement has no
-   top-level definition can mean the name now belongs to a different function.
+   `--own` (repeatable) names prefixes of names your mod defines itself, so they are never renamed; the names your own
+   helper functions (`function <prefix>...`) declare inside themselves stay too. Read the report in `ported/`. Each
+   edit gets one verdict: **ok**, **CHECK** or **FAIL**. Port every FAIL by hand. Look at every CHECK before you trust
+   it; the report says why, for example: a name the tool could not trace to the new build was kept as it is, and may
+   now belong to something else; a rename landed on a name your replacement declares itself; or a name your
+   replacement declares is also a name of the game code around it. A text the tool cannot read exactly is never
+   rewritten: that edit is a FAIL, and such a test file is not written (its line reads "FAIL not written"). For tests,
+   read every WARN and FAIL line; the last line counts the verdicts of the patch edits only. Then build and run your
+   tests: the tool checks names, not behaviour.
 3. For single names, `python -I <loader>/tools/rename-map.py <old bundle> <new bundle> NAME ...` finds what a
    function or variable is called in the new build.
 4. Copy the ported patches in, add the new build to `builds` (keep the old one only while you still test against it),
