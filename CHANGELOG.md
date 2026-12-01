@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0 (not released yet)
+
+- **The frozen game moves to game 1.2.0 (build `27016717`).** It replaces 1.1.5 (`26734764`): the window shows the
+  copy as an older version until the new one is in place, by the same three ways as before (copy from the Steam game
+  while it is that build, download it with Steam, or copy a folder); the new copy replaces the old once it checks. It
+  is still about 4.1 GB, with the same free space needed. Saves: games saved in 1.1.5 or earlier are not supported in
+  1.2.0 (they stay in the list but may not load), and 1.2.0 saves are for 1.2.0 only; the loader leaves the saves
+  folder as it is.
+  Mods and programs need porting to the new build (their `builds`). The game keeps the same layout as 1.1.5 (the same
+  four bundles beside its archive, loaded the same way), so nothing else changes in the loader.
+- No change to the mod format.
+
 ## 0.10.0 (2026-11-19)
 
 - **A cleaner window.** The main view shows one line for the game (ready, not set up, older, being set up), then

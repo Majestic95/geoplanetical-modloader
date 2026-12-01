@@ -27,26 +27,26 @@ import { APP_ID } from './game.mjs';
 
 // The build this loader release plays. Moving it is a release decision: mods add the new build to `builds`.
 export const PIN = Object.freeze({
-  build: '26734764',
-  version: '1.1.5',
+  build: '27016717',
+  version: '1.2.0',
   depot: '940231',
-  manifest: '6518859217795271965',
+  manifest: '9026115404863165528',
   // resources\app.asar: its size, the SHA-256 of its JSON index (the bytes after the 16-byte header, as long as its
   // offset 12 says), and the SHA-256 of the whole file
-  asarSize: 3887156108,
-  asarIndexSha256: 'fe485532947956a4e5ffc19a49725b04658c9343c5fc5439573eac1f4b7558ef',
-  asarSha256: '5925618492cf1d57d4ff245dd7caa74fde663940e68eefe89a1f4e113b57d147',
-  // every file outside resources\app.asar (112 files, resources\app.asar.unpacked included): their total size, and
+  asarSize: 3905284629,
+  asarIndexSha256: '644f6ca44abe78d63118b46b8b6f265eaf62346d5145e4997858ebfcf6334839',
+  asarSha256: '349240beaee1506639f4f9a34443ce2a7411c877a440a15ce85ef536dded6d72',
+  // every file outside resources\app.asar (113 files, resources\app.asar.unpacked included): their total size, and
   // folderSha256
-  folderBytes: 499146234,
-  folderSha256: 'cead533ce8369cafe2c1ba8fb9c8065ff4113198f933c719bb5d8a53c02d49a5',
+  folderBytes: 504835400,
+  folderSha256: '33bfde68d0e553236a53e03a1e61ce20ccac8c5ad9c4d40b26d90e1f199adabc',
 });
 
 export const GAME_EXE = 'Geoplanetical.exe';
 const ASAR = join('resources', 'app.asar');
 // (an archive index larger than this is not a game's: refused before the read, as a picked folder could name any size)
 const MAX_INDEX = 64 * 1024 * 1024;
-// (the pinned build has 112 files and a few dozen folders outside the archive; a folder with far more is not a game's)
+// (the pinned build has 113 files and a few dozen folders outside the archive; a folder with far more is not a game's)
 export const MAX_ENTRIES = 5000;
 // Chromium may write a debug.log beside the exe; it is not part of the build.
 const SKIP = new Set(['resources/app.asar', 'debug.log']);

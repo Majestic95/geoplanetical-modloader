@@ -84,13 +84,13 @@ A mod with only a page script (format 2):
 
 Which build: each loader release plays one **frozen** build of the game from the player's own copy of it, kept outside
 the Steam library so that Steam updates do not change it (loaders 0.6.0 and 0.7.0: build `26403824`, game 1.0.8;
-loader 0.8.0: build `26519199`, game 1.1.0; the next loader release: build `26734764`, game 1.1.5). The loader
-shows it in its window. Make your mod for that build and list it in `builds`. The player can also choose the live
-Steam game, whose build is in `steamapps/appmanifest_940230.acf` (`"buildid"`); a mod plays on it only when that
-build is listed too. A Steam update therefore no longer stops a mod: the mod is ported (see
-[authoring.md](authoring.md#when-the-game-updates)) when a loader release moves its frozen build, and that build is
-added to `builds`. List more than one build only when every edit and every page script has been checked against each
-of them.
+loader 0.8.0: build `26519199`, game 1.1.0; loaders 0.9.0 and 0.10.0: build `26734764`, game 1.1.5; loader 0.11.0:
+build `27016717`, game 1.2.0). The loader shows it in its window. Make your mod for that build and list it in
+`builds`. The player can also choose the live Steam game, whose build is in `steamapps/appmanifest_940230.acf`
+(`"buildid"`); a mod plays on it only when that build is listed too. A Steam update therefore no longer stops a mod:
+the mod is ported (see [authoring.md](authoring.md#when-the-game-updates)) when a loader release moves its frozen
+build, and that build is added to `builds`. List more than one build only when every edit and every page script has
+been checked against each of them.
 
 ## Patch files
 
@@ -288,7 +288,7 @@ The format is the same for every bundle; where the patched code runs depends on 
   one answering.
 - **Outside the game's window:** from game 1.0.9 on, the game keeps the simulation and its helper workers
   (`simulation-worker.bundle.js`, `world-market-worker.bundle.js`, `war-theatre-worker.bundle.js`,
-  `save-codec-worker.bundle.js` in games 1.1.0 and 1.1.5) beside its archive, in `resources\app.asar.unpacked`, and
+  `save-codec-worker.bundle.js` from game 1.1.0 on) beside its archive, in `resources\app.asar.unpacked`, and
   runs them in a Node process of its own. The loader finds them by the archive's index, not by name. It writes the
   patched code into its frozen game's folder just before the game starts and puts the original back once the game has
   closed; it never writes the Steam game's files. So:
