@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.13.0 (not released yet)
+## 0.13.0 (2026-12-08)
 
 - **Mods from the Steam Workshop.** The loader also plays mods from the Workshop items your own Steam account is
   subscribed to. Subscribe to a mod's item in Steam and it appears in the list, marked **Steam Workshop**, with its
