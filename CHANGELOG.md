@@ -1,7 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 (not released yet)
 
+- **The frozen game moves to game 1.2.3 (build `27215608`).** It replaces 1.2.0 (`27016717`): the window shows the
+  copy as an older version until the new one is in place, by the same three ways as before (copy from the Steam game
+  while it is that build, download it with Steam, or copy a folder); the new copy replaces the old once it checks. It
+  is still about 4.1 GB, with the same free space needed. Saves: for games saved in 1.2.0 the game shows its own
+  warning that they may not be compatible (as in the Steam game after its update) and may not load or play
+  correctly; a game saved with mods also needs those mods ported to 1.2.3. Saves from 1.1.5 or earlier are not
+  supported, and 1.2.3 saves are for 1.2.3 only; the loader leaves the saves folder as it is.
+  Mods and programs need porting to the new build (their `builds`). The game keeps the same layout as 1.2.0 (the same
+  four bundles beside its archive, loaded the same way; the game's own code mods, new in 1.2.2, reach the simulation
+  by another path), so nothing else changes in the loader.
 - **Program options.** A program folder can ship a `loader-options.json`: choices shown as boxes in the program's row, each
   passed to the program as arguments when it is ticked, with an optional question the player answers first.
   - It is read as strictly as `program.json`.

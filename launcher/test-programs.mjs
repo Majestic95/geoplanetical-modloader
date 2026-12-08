@@ -141,8 +141,8 @@ try {
     return join(programs, folder);
   };
   const good = (id, extra = {}) => ({ format: 1, id, name: 'Multi', version: '1.0', description: 'Plays with friends.', exe: 'Multi.exe', ...extra });
-  await expect('program folder: a good program.json reads, the .exe as a full path', () => readProgram(place('ok', good('ok', { author: 'A', builds: ['27016717'] }))),
-    p => p.id === 'ok' && p.exe === join(programs, 'ok', 'Multi.exe') && p.author === 'A' && p.builds.join() === '27016717');
+  await expect('program folder: a good program.json reads, the .exe as a full path', () => readProgram(place('ok', good('ok', { author: 'A', builds: ['27215608'] }))),
+    p => p.id === 'ok' && p.exe === join(programs, 'ok', 'Multi.exe') && p.author === 'A' && p.builds.join() === '27215608');
   for (const [what, json, re] of [
     ['an unknown field', good('u', { run: 'x' }), /unknown field "run"/],
     ['a missing field', (({ description, ...rest }) => rest)(good('m')), /missing field "description"/],
@@ -151,7 +151,7 @@ try {
     ['a name with a direction character', good('d', { name: `Evil${String.fromCharCode(0x202e)}exe` }), /plain text/],
     ['an exe outside the folder', good('o', { exe: '../Multi.exe' }), /exe must be/],
     ['an exe that is not .exe', good('x', { exe: 'run.bat' }), /exe must be/],
-    ['builds that are not build ids', good('b', { builds: [27016717] }), /builds must be/],
+    ['builds that are not build ids', good('b', { builds: [27215608] }), /builds must be/],
     ['text that is not JSON', '{ nope', /program\.json/],
   ]) {
     await expect(`program folder: refused: ${what}`, () => { try { readProgram(place(`bad-${what.replace(/\W+/g, '-')}`, json)); return null; } catch (e) { return e.message; } }, m => re.test(m || ''));

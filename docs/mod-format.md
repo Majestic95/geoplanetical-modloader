@@ -85,12 +85,12 @@ A mod with only a page script (format 2):
 Which build: each loader release plays one **frozen** build of the game from the player's own copy of it, kept outside
 the Steam library so that Steam updates do not change it (loaders 0.6.0 and 0.7.0: build `26403824`, game 1.0.8;
 loader 0.8.0: build `26519199`, game 1.1.0; loaders 0.9.0 and 0.10.0: build `26734764`, game 1.1.5; loader 0.11.0:
-build `27016717`, game 1.2.0). The loader shows it in its window. Make your mod for that build and list it in
-`builds`. The player can also choose the live Steam game, whose build is in `steamapps/appmanifest_940230.acf`
-(`"buildid"`); a mod plays on it only when that build is listed too. A Steam update therefore no longer stops a mod:
-the mod is ported (see [authoring.md](authoring.md#when-the-game-updates)) when a loader release moves its frozen
-build, and that build is added to `builds`. List more than one build only when every edit and every page script has
-been checked against each of them.
+build `27016717`, game 1.2.0; loader 0.12.0: build `27215608`, game 1.2.3). The loader shows it in its window. Make
+your mod for that build and list it in `builds`. The player can also choose the live Steam game, whose build is in
+`steamapps/appmanifest_940230.acf` (`"buildid"`); a mod plays on it only when that build is listed too. A Steam update
+therefore no longer stops a mod: the mod is ported (see [authoring.md](authoring.md#when-the-game-updates)) when a
+loader release moves its frozen build, and that build is added to `builds`. List more than one build only when every
+edit and every page script has been checked against each of them.
 
 ## Patch files
 

@@ -4,8 +4,9 @@ A mod loader for [Geoplanetical](https://store.steampowered.com/app/940230/). It
 switch on, applying their changes to the game's code as it starts. Your Steam game's files are never changed, and
 starting the game from Steam as usual plays it without mods.
 
-The game's built-in mod support covers presentation, not the game's rules. This loader lets mods change how the
-simulation works: economics, politics, war, anything in the game's code.
+The game's built-in mod support works through what the game exposes to it (from game 1.2.2 on, that includes code
+mods through its own scripting interface). This loader edits the game's code itself, so its mods can change anything
+in how the simulation works: economics, politics, war, anything in the game's code.
 
 Not affiliated with the developers of Geoplanetical.
 
@@ -47,8 +48,8 @@ The included `README.txt` covers saves, updates and what to do when something go
 - **Game updates:** a Steam update does not stop the mods: the frozen game stays on its version. Each mod states the
   game builds it was made for; when a loader release moves to a newer game version, the mods follow, and the loader
   replaces its copy once you get the new one. Games saved in the older version may not work in the new one (loader
-  0.11.0, game 1.2.0: saves from 1.1.5 or earlier are not supported); keep playing them with your current loader until
-  you are ready to leave them, then update.
+  0.12.0, game 1.2.3: 1.2.0 saves get the game's own "may not be compatible" warning, and saves from 1.1.5 or earlier
+  are not supported); keep playing them with your current loader until you are ready to leave them, then update.
 - The executable is not code-signed, so Windows asks for confirmation the first time.
 
 ## For mod authors
