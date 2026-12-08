@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.0 (not released yet)
+## 0.12.0 (2026-12-07)
 
 - **The frozen game moves to game 1.2.3 (build `27215608`).** It replaces 1.2.0 (`27016717`): the window shows the
   copy as an older version until the new one is in place, by the same three ways as before (copy from the Steam game
