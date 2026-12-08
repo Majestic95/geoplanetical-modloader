@@ -8,9 +8,9 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  cleanPrograms, cleanSettings, isConfirmed, downloaded, programName, programProblem, programRefusal, handOffRefusal, quoteArg, startProgram, MAX_PROGRAMS, HANDOFF_MS,
+  cleanPrograms, cleanSettings, isConfirmed, downloaded, programName, programProblem, programRefusal, handOffRefusal, quoteArg, startProgram, programArgs, MAX_PROGRAMS, HANDOFF_MS,
 } from './core.mjs';
-import { readProgram, scanPrograms, programStamp } from './programs.mjs';
+import { readProgram, scanPrograms, programStamp, readOptions } from './programs.mjs';
 
 let failed = 0;
 async function expect(name, fn, check) {
@@ -189,6 +189,45 @@ try {
     r => r[0] === 'mp' && r.slice(1).every(v => v === undefined));
   await expect('settings: confirmedPrograms keeps text entries only', () => [cleanSettings({ confirmedPrograms: { a: 'sha256:1', b: 2, c: null } }).confirmedPrograms, cleanSettings({ confirmedPrograms: [1] }).confirmedPrograms, cleanSettings({}).confirmedPrograms],
     r => JSON.stringify(r[0]) === '{"a":"sha256:1"}' && JSON.stringify(r[1]) === '{}' && JSON.stringify(r[2]) === '{}');
+  await expect('settings: programOptions keeps text stamps per program only', () => [cleanSettings({ programOptions: { prog: { opt: 'sha256:1', x: 2 }, bad: 'x', arr: [1] } }).programOptions, cleanSettings({ programOptions: [1] }).programOptions, cleanSettings({}).programOptions],
+    r => JSON.stringify(r[0]) === '{"prog":{"opt":"sha256:1"}}' && JSON.stringify(r[1]) === '{}' && JSON.stringify(r[2]) === '{}');
+
+  // A program's options (loader-options.json beside program.json): read strictly; their arguments added after the loader's own.
+  const optDir = place('opts', good('opts'));
+  const opt = (extra = {}) => ({ id: 'extra-mods', label: 'Extra mods', description: 'Plays the extra mods.', confirm: 'Their code runs on your PC.', args: ['--extra', 'all', '--confirmed-flag'], ...extra });
+  const putOptions = json => writeFileSync(join(optDir, 'loader-options.json'), typeof json === 'string' ? json : JSON.stringify(json));
+  await expect('options: none without loader-options.json', () => readOptions(optDir), r => Array.isArray(r) && !r.length);
+  putOptions({ format: 1, options: [opt(), opt({ id: 'quiet', confirm: undefined, description: undefined, args: ['--quiet'] })] });
+  await expect('options: a good loader-options.json reads, and readProgram carries it', () => [readOptions(optDir), readProgram(optDir).options],
+    ([r, viaProgram]) => r.length === 2 && r[0].args.join(' ') === '--extra all --confirmed-flag' && r[0].confirm && r[1].confirm === null && r[1].description === null && viaProgram.length === 2);
+  for (const [what, json, re] of [
+    ['an unknown field', { format: 1, options: [opt()], run: 1 }, /unknown field "run"/],
+    ['an unknown option field', { format: 1, options: [{ ...opt(), exe: 'x' }] }, /unknown field "exe"/],
+    ['a newer format', { format: 2, options: [opt()] }, /needs a newer loader/],
+    ['no options', { format: 1, options: [] }, /1 to 8/],
+    ['nine options', { format: 1, options: Array.from({ length: 9 }, (_, i) => opt({ id: `o${i}` })) }, /1 to 8/],
+    ['one id twice', { format: 1, options: [opt(), opt()] }, /used twice/],
+    ['an id that is not one', { format: 1, options: [opt({ id: 'Not One' })] }, /id must be/],
+    ['a label with a direction character', { format: 1, options: [opt({ label: `Evil${rlo}exe` })] }, /plain text/],
+    ['an argument with a space', { format: 1, options: [opt({ args: ['--x', 'a b'] })] }, /args must be/],
+    ['an argument with a quote', { format: 1, options: [opt({ args: ['a"b'] })] }, /args must be/],
+    ['a shell character', { format: 1, options: [opt({ args: ['a&b'] })] }, /args must be/],
+    ['the loader own --game', { format: 1, options: [opt({ args: ['--game'] })] }, /args must be/],
+    ['the loader own --loader=x', { format: 1, options: [opt({ args: ['--loader=x'] })] }, /args must be/],
+    ['the loader own --written', { format: 1, options: [opt({ args: ['--written'] })] }, /args must be/],
+    ['an abbreviation of the loader own --game', { format: 1, options: [opt({ args: ['--gam'] })] }, /args must be/],
+    ['no arguments', { format: 1, options: [opt({ args: [] })] }, /args must be/],
+    ['text that is not JSON', '{ nope', /options\.json/],
+  ]) {
+    putOptions(json);
+    await expect(`options: refused: ${what}`, () => { try { readOptions(optDir); return null; } catch (e) { return e.message; } }, m => re.test(m || ''));
+  }
+  await expect('options: a malformed loader-options.json makes the program broken, with its error', () => scanPrograms(programs),
+    r => !r.programs.some(p => p.id === 'opts') && r.broken.some(b => b.folder === 'opts' && /options\.json/.test(b.error)));
+  rmSync(join(optDir, 'loader-options.json'));
+  await expect('options: the arguments of options switched on come after the loader own; none, the same as before',
+    () => [programArgs('C:\\L', 'C:\\G'), programArgs('C:\\L', 'C:\\G', [], []), programArgs('C:\\L', null, ['a.bundle.js'], ['--extra', 'all'])],
+    r => r[0] === '--loader C:\\L --game C:\\G' && r[1] === r[0] && r[2] === '--loader C:\\L --written a.bundle.js --extra all');
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

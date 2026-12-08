@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Program options.** A program folder can ship a `loader-options.json`: choices shown as boxes in the program's row, each
+  passed to the program as arguments when it is ticked, with an optional question the player answers first.
+  - It is read as strictly as `program.json`.
+  - An option is remembered for exactly the program's files: a changed program shows it off and asks again.
+  - Older loaders ignore the file. See [docs/authoring.md#programs](docs/authoring.md#programs).
+- No change to the mod format.
+
 ## 0.11.0 (2026-12-01)
 
 - **The frozen game moves to game 1.2.0 (build `27016717`).** It replaces 1.1.5 (`26734764`): the window shows the

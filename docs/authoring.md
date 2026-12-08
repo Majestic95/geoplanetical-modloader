@@ -238,6 +238,50 @@ inside a program's folder, or a program inside a mod's, is refused at install: p
 program's own data (logs, settings, caches) outside its folder, for example under `%LOCALAPPDATA%`: a file written
 into the folder changes it, and the player is asked again before the next start.
 
+**Your program's options (loader 0.12.0 and later).** A program folder may also hold a `loader-options.json`: choices the
+player makes for your program in the loader's window, each passed to your program as arguments when it is ticked.
+Older loaders ignore the file, so your `program.json` stays format 1.
+
+```json
+{
+  "format": 1,
+  "options": [
+    {
+      "id": "extra-mods",
+      "label": "Extra mods",
+      "description": "Plays the extra mods you subscribe to.",
+      "confirm": "Their code runs with the same access to your PC as any program you install. Switch them on only if you trust their authors.",
+      "args": ["--extra", "all"]
+    }
+  ]
+}
+```
+
+| Field | Required | Meaning |
+|---|---|---|
+| `format` | yes | `1`. |
+| `options` | yes | 1 to 8 options, shown in this order. |
+| `id` | yes | Lower-case letters, digits and `-`, at most 40 characters, unique in the file. |
+| `label` | yes | The box's text, at most 60 characters. |
+| `description` | no | Shown under the label, at most 300 characters. |
+| `confirm` | no | A question the player answers before the option is switched on, at most 600 characters. |
+| `args` | yes | 1 to 8 arguments added to the command line when the option is ticked (see below). |
+
+Each argument is either `--name`, where the name is 1 to 40 lower-case letters, digits and `-` and starts with a letter
+or digit, or a plain value of 1 to 64 letters, digits and `_ . , : = -` that starts with a letter or digit. No spaces,
+quotes or other characters are allowed. `--loader`, `--game` and `--written` are the loader's own and are refused,
+with any abbreviation of them (`--gam`). `label`, `description` and `confirm` are plain text on one line, with no direction characters, and are
+trimmed. The file may be up to 64 KB. Unknown fields are refused, and a `format` above 1 gives "needs a newer loader".
+A malformed `loader-options.json` lists the program as broken, with the reason.
+
+- The file's name is the loader's own, so a program may keep an `options.json` of its own for other uses.
+- The options appear as boxes in the program's row, off at first.
+- An option is remembered for exactly the program's current files (the same SHA-256 as its confirmation). When the
+  program changes, its options show off again, and a `confirm` is asked again when the player ticks it.
+  Files put back exactly as they were (the same SHA-256) find their options as they were left.
+- The ticked options' arguments come after the loader's own, in the options' order.
+- Check them in your program as you would typed ones.
+
 **A program without a `program.json`** can still be added: the player clicks **Add program...** in the loader's
 **Settings** and chooses its `.exe`, or an installer adds an entry to the settings (below). It is listed and switched
 on the same way.
@@ -250,7 +294,7 @@ on the same way.
 
 with the program's own folder as the working folder, through Windows' ShellExecute (as Explorer starts a program): a
 console program gets a console window of its own. (Windows shows no warning for a downloaded program started this
-way; the loader asks the player itself, below.) The loader passes no other argument. It does not start the game for a
+way; the loader asks the player itself, below.) After these, the loader adds only the arguments of your program's options the player ticked (above). It does not start the game for a
 program, and it builds only what the game runs outside its window (`--written`, below). Your program starts the game
 itself:
 
@@ -292,7 +336,9 @@ itself:
   or unreadable file switches nothing off. Read it; never write it. Its `trusted` field (`{ <mod id>: <version and hash> }`) is
   the loader's record of the mods (each version and its patches) the player confirmed playing with the same access to the PC as any
   program; an installer must not write or clear it either. Its `playWith` (the program the player switched on) and
-  `confirmedPrograms` (a SHA-256 of each program folder the player confirmed) fields are the loader's too.
+  `confirmedPrograms` (a SHA-256 of each program folder the player confirmed) fields are the loader's too, and so is
+  `programOptions` (the options ticked for each program folder, each with the SHA-256 it was ticked for); your program
+  gets the options as arguments, never from this file.
 
 **When the loader refuses.** Before it starts a program, the loader checks what it checks before its own Play: that
 the game was found and is not being updated by Steam (for the frozen game: that it is set up, matches its build and

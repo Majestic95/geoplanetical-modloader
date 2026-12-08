@@ -92,6 +92,8 @@ export default String.raw`<!doctype html>
   .mod-main { flex: 1; min-width: 0; }
   .mod-name { font-weight: 600; font-size: 15px; margin-right: 8px; }
   .mod-desc { color: var(--muted); font-size: 13px; }
+  .prog-option { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; font-size: 13px; cursor: pointer; }
+  .prog-option input { margin-top: 2px; }
   .mod-alert { color: #ffa198; font-size: 13px; }
   .mod-more { padding: 0 16px 14px 82px; color: var(--soft); font-size: 13px; }
   .mod-more .note { margin-bottom: 6px; }
@@ -536,6 +538,17 @@ export default String.raw`<!doctype html>
     main.appendChild(el('div', 'mod-desc', p.description || 'Starts the game itself, with the mods switched on here.'));
     if (p.problem) main.appendChild(el('div', 'mod-alert', 'It cannot be started: ' + p.problem + '.'));
     else if (!p.fits) main.appendChild(el('div', 'mod-alert', 'Made for game build ' + p.builds.join(', ') + '; this game is build ' + (s.game ? s.game.build : 'unknown') + '.'));
+    // (the program's own choices, from its loader-options.json: each passed to it when it starts, if ticked)
+    (p.options || []).forEach(function (o) {
+      var box = el('label', 'prog-option'), cb = el('input'), words = el('div');
+      cb.type = 'checkbox'; cb.checked = !!o.on; cb.disabled = !ready;
+      cb.setAttribute('aria-label', o.label + ' (' + p.name + ')');
+      cb.onchange = function () { setOption(p, o, cb.checked); };
+      words.appendChild(el('div', null, o.label));
+      if (o.description) words.appendChild(el('div', 'mod-desc', o.description));
+      box.appendChild(cb); box.appendChild(words);
+      main.appendChild(box);
+    });
     top.appendChild(main);
     var chip = el('span', 'chip', 'Program');
     chip.title = 'A program, not a mod: switched on, Play starts the game through it.';
@@ -698,6 +711,18 @@ export default String.raw`<!doctype html>
       ask('Start ' + p.name + (p.version ? ' ' + p.version : '') + (p.author ? ' by ' + p.author : '') + '?', p.exe, note, 'Start it', function () {
         api('POST', 'program-start', { key: p.key, confirmed: true, stamp: shown, trust: trust });
       });
+    });
+  }
+  // One of a program's own options switched on or off. On, an option with a question is asked first (in the page's own
+  // dialog); the answer carries the stamp of the program the dialog was about, as a program's start does.
+  // (the box is drawn again from the loader's answer each time: a change it refused never stays shown)
+  function setOption(p, o, on) {
+    var shown = p.stamp;
+    var send = function (body) { return api('POST', 'program-option', body).then(function () { modsKey = ''; if (st) render(st); }); };
+    modsKey = ''; render(st);   // (the box shows the loader's state until it answers)
+    if (!on || !o.confirm) return send({ key: p.key, option: o.id, on: on, stamp: shown });
+    ask(o.label + '?', p.name + (p.version ? ' ' + p.version : ''), o.confirm, 'Switch it on', function () {
+      send({ key: p.key, option: o.id, on: true, confirmed: true, stamp: shown });
     });
   }
   // Mods switched on that run with the same access to the PC as any program (they change code the game runs outside its

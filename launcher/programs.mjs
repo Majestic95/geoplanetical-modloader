@@ -6,6 +6,9 @@
 // program.json { format: 1, id, name, version, description, exe, author?, builds?: [buildId] }
 //   exe: the program's .exe, a plain path inside its folder ("GeoplaneticalMP.exe", "bin/start.exe")
 //   builds: the game builds it plays; without it, any (the program checks the game itself)
+// loader-options.json (optional, loader 0.12.0 and later; older loaders ignore the file, program.json stays format 1):
+//   { format: 1, options: [{ id, label, description?, confirm?, args: [argument, ...] }] }: the program's own choices,
+//   shown as switches under it; the arguments of those switched on are added when the loader starts it (readOptions)
 import { readFileSync, readdirSync, lstatSync, statSync, realpathSync, existsSync, openSync, readSync, closeSync } from 'node:fs';
 import { join, relative, isAbsolute, sep } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -70,7 +73,49 @@ export function readProgram(dir) {
   try { real = realpathSync.native(exe); realDir = realpathSync.native(dir); } catch { throw new Error(`${file}: ${p.exe} is not in the program's folder`); }
   if (!inside(realDir, real) || !statSync(real).isFile()) throw new Error(`${file}: ${p.exe} is not a file inside the program's folder`);
   programFiles(dir); // (throws for a link inside it, or a folder too large to check before each start)
-  return { ...out, exe, dir };
+  return { ...out, options: readOptions(dir), exe, dir };
+}
+
+// The program's options (loader-options.json in its folder, read strictly as program.json is): [] without the file, or throws
+// an Error for the player. An argument is `--name` or a plain value (letters, digits and _ . , : = -): never a space,
+// a quote or a character a command line would read, and never the loader's own --loader, --game or --written.
+export const OPTIONS_FORMAT = 1, MAX_OPTIONS = 8, MAX_OPTION_ARGS = 8;
+const OPTION_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+export const OPTION_ARG = /^(--[a-z0-9][a-z0-9-]{0,39}|[A-Za-z0-9][A-Za-z0-9_.,:=-]{0,63})$/;
+// (also any abbreviation of one: some programs' argument parsers take `--gam` for `--game`)
+const LOADER_ARG = a => a.startsWith('--') && ['loader', 'game', 'written'].some(n => n.startsWith(a.slice(2)));
+export function readOptions(dir) {
+  const file = join(dir, 'loader-options.json');
+  if (!existsSync(file)) return [];
+  const st = statSync(file);
+  if (!st.isFile() || st.size > MAX_JSON) throw new Error(`${file}: not a file of at most ${MAX_JSON / 1024} KB`);
+  let o;
+  try { o = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { throw new Error(`${file}: ${e.message}`); }
+  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error(`${file}: expected an object`);
+  if (typeof o.format === 'number' && Number.isInteger(o.format) && o.format > OPTIONS_FORMAT) {
+    throw new Error(`${file}: options format ${o.format} needs a newer loader (this one reads format ${OPTIONS_FORMAT})`);
+  }
+  for (const k of Object.keys(o)) if (k !== 'format' && k !== 'options') throw new Error(`${file}: unknown field "${k}"`);
+  if (o.format !== OPTIONS_FORMAT) throw new Error(`${file}: "format" must be ${OPTIONS_FORMAT}`);
+  if (!Array.isArray(o.options) || !o.options.length || o.options.length > MAX_OPTIONS) throw new Error(`${file}: options must be a list of 1 to ${MAX_OPTIONS} options`);
+  const out = [];
+  for (const [i, x] of o.options.entries()) {
+    const where = `${file}: option ${i + 1}`;
+    if (!x || typeof x !== 'object' || Array.isArray(x)) throw new Error(`${where}: expected an object`);
+    for (const k of Object.keys(x)) if (!['id', 'label', 'description', 'confirm', 'args'].includes(k)) throw new Error(`${where}: unknown field "${k}"`);
+    if (typeof x.id !== 'string' || !OPTION_ID.test(x.id)) throw new Error(`${where}: id must be text matching ${OPTION_ID}`);
+    if (out.some(p => p.id === x.id)) throw new Error(`${where}: the id ${x.id} is used twice`);
+    if (!Array.isArray(x.args) || !x.args.length || x.args.length > MAX_OPTION_ARGS || !x.args.every(a => typeof a === 'string' && OPTION_ARG.test(a) && !LOADER_ARG(a))) {
+      throw new Error(`${where}: args must be 1 to ${MAX_OPTION_ARGS} arguments, each --name or a plain value (letters, digits and _ . , : = -), not the loader's own --loader, --game or --written (nor an abbreviation of one)`);
+    }
+    out.push({
+      id: x.id, label: text(x.label, 60, `${where}: label`),
+      description: 'description' in x ? text(x.description, 300, `${where}: description`) : null,
+      confirm: 'confirm' in x ? text(x.confirm, 600, `${where}: confirm`) : null,
+      args: [...x.args],
+    });
+  }
+  return out;
 }
 
 // Every file of a program folder, [{ rel, abs, size, mtimeMs }] sorted by path. A link (or junction) anywhere inside is

@@ -52,13 +52,13 @@ export function makeLog(show) {
 // The settings file is the player's to edit: anything but a plain object (or a gameDir that is not text) is ignored.
 export function readSettings() {
   let s;
-  try { s = JSON.parse(readFileSync(SETTINGS, 'utf8')); } catch (e) { return { enabled: {}, programs: [], trusted: {}, confirmedPrograms: {}, ...(e.code === 'ENOENT' ? {} : { unreadable: true }) }; }
+  try { s = JSON.parse(readFileSync(SETTINGS, 'utf8')); } catch (e) { return { enabled: {}, programs: [], trusted: {}, confirmedPrograms: {}, programOptions: {}, ...(e.code === 'ENOENT' ? {} : { unreadable: true }) }; }
   return cleanSettings(s);
 }
 // The settings as read (cleanSettings is readSettings without the file, for tests): every field it knows kept only in
 // the shape it expects.
 export function cleanSettings(s) {
-  if (!s || typeof s !== 'object' || Array.isArray(s)) return { enabled: {}, programs: [], trusted: {}, confirmedPrograms: {}, unreadable: true };
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return { enabled: {}, programs: [], trusted: {}, confirmedPrograms: {}, programOptions: {}, unreadable: true };
   if (typeof s.gameDir !== 'string') delete s.gameDir;
   if (s.play !== 'live' && s.play !== 'frozen') delete s.play;
   if (!s.enabled || typeof s.enabled !== 'object' || Array.isArray(s.enabled)) s.enabled = {};
@@ -68,6 +68,12 @@ export function cleanSettings(s) {
   // (the player's confirmation of each program folder: { <program id>: <programStamp of its folder> })
   s.confirmedPrograms = s.confirmedPrograms && typeof s.confirmedPrograms === 'object' && !Array.isArray(s.confirmedPrograms)
     ? Object.fromEntries(Object.entries(s.confirmedPrograms).filter(([, v]) => typeof v === 'string')) : {};
+  // (the options switched on under each program folder: { <program id>: { <option id>: <programStamp when it was
+  // switched on> } }; on only while the folder's stamp is the same, so a changed program asks again)
+  const po = s.programOptions;
+  s.programOptions = po && typeof po === 'object' && !Array.isArray(po)
+    ? Object.fromEntries(Object.entries(po).filter(([, v]) => v && typeof v === 'object' && !Array.isArray(v))
+      .map(([k, v]) => [k, Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'string'))])) : {};
   // (a mod id and the version and patch hash confirmed, trustKey; anything else is left out)
   s.trusted = s.trusted && typeof s.trusted === 'object' && !Array.isArray(s.trusted)
     ? Object.fromEntries(Object.entries(s.trusted).filter(([, v]) => typeof v === 'string')) : {};
@@ -243,10 +249,11 @@ const pidAlive = pid => { try { process.kill(pid, 0); return true; } catch (e) {
 // with the backslashes before a quote and at the end doubled.
 export const quoteArg = a => (a && !/[\s"]/.test(a) ? a : `"${a.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`);
 
-// A program's arguments: the loader's folder, the frozen copy's folder when the player plays the frozen game, and the
-// bundles the loader wrote into that copy for the program's session (docs/authoring.md#programs).
-export const programArgs = (loaderDir, gameDir = null, written = []) => `--loader ${quoteArg(loaderDir)}${gameDir ? ` --game ${quoteArg(gameDir)}` : ''}` +
-  `${written.length ? ` --written ${quoteArg(written.join(','))}` : ''}`;
+// A program's arguments: the loader's folder, the frozen copy's folder when the player plays the frozen game, the
+// bundles the loader wrote into that copy for the program's session, then the arguments of the program's own options the
+// player switched on (programs.mjs readOptions; docs/authoring.md#programs).
+export const programArgs = (loaderDir, gameDir = null, written = [], extra = []) => `--loader ${quoteArg(loaderDir)}${gameDir ? ` --game ${quoteArg(gameDir)}` : ''}` +
+  `${written.length ? ` --written ${quoteArg(written.join(','))}` : ''}${extra.map(a => ` ${quoteArg(a)}`).join('')}`;
 
 // Starts `exe --loader "<loader folder>" [--game "<frozen copy>"]` in the program's folder through Windows (ShellExecute, as Explorer does): a
 // console program gets a console window of its own. Windows shows no warning for a downloaded program started this way
@@ -255,7 +262,7 @@ export const programArgs = (loaderDir, gameDir = null, written = []) => `--loade
 // could start another file). Resolves { pid } (null when Windows does not say) when started, or { error }. Gives up
 // after `timeoutMs` (a warning nobody answers).
 export const START_TIMEOUT_MS = 120000;
-export function startProgram(exe, loaderDir = BASE, { timeoutMs = START_TIMEOUT_MS, gameDir = null, written = [] } = {}) {
+export function startProgram(exe, loaderDir = BASE, { timeoutMs = START_TIMEOUT_MS, gameDir = null, written = [], extra = [] } = {}) {
   const command = "$ErrorActionPreference = 'Stop'; try { $i = New-Object System.Diagnostics.ProcessStartInfo; " +
     '$i.FileName = $env:GPML_PROGRAM; $i.Arguments = $env:GPML_PROGRAM_ARGS; $i.WorkingDirectory = $env:GPML_PROGRAM_DIR; ' +
     '$i.UseShellExecute = $true; Remove-Item Env:GPML_PROGRAM, Env:GPML_PROGRAM_ARGS, Env:GPML_PROGRAM_DIR; ' +
@@ -265,7 +272,7 @@ export function startProgram(exe, loaderDir = BASE, { timeoutMs = START_TIMEOUT_
     let out = '';
     const child = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', command], {
       windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'],
-      env: { ...process.env, GPML_PROGRAM: exe, GPML_PROGRAM_ARGS: programArgs(loaderDir, gameDir, written), GPML_PROGRAM_DIR: dirname(exe) },
+      env: { ...process.env, GPML_PROGRAM: exe, GPML_PROGRAM_ARGS: programArgs(loaderDir, gameDir, written, extra), GPML_PROGRAM_DIR: dirname(exe) },
     });
     const timer = setTimeout(() => { child.kill(); done({ error: `Windows did not start it within ${timeoutMs / 1000} seconds` }); }, timeoutMs);
     child.stdout.on('data', d => { out += d; });

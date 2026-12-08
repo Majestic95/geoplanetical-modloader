@@ -22,7 +22,7 @@ import {
 } from './core.mjs';
 import { repairPlaces, frozenStatus, copyIn, steamDownload, isAbort, openSteamConsole } from './freeze.mjs';
 import { installMods, itemsFromPage, readChosen, MAX_BYTES } from './install.mjs';
-import { scanPrograms, programStamp, programLook } from './programs.mjs';
+import { scanPrograms, programStamp, programLook, readOptions } from './programs.mjs';
 import PAGE from './gui-page.mjs';
 
 const LOG_LINES = 400;
@@ -132,13 +132,15 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
     try { return within(realpathSync.native(PROGRAMS), realpathSync.native(exe)); } catch { return false; }
   };
   const programList = () => [
-    ...folderPrograms.map(q => ({ key: q.id, source: 'folder', id: q.id, dir: q.dir, exe: q.exe, name: q.name, version: q.version, description: q.description, author: q.author, builds: q.builds })),
+    ...folderPrograms.map(q => ({ key: q.id, source: 'folder', id: q.id, dir: q.dir, exe: q.exe, name: q.name, version: q.version, description: q.description, author: q.author, builds: q.builds, options: q.options ?? [] })),
     ...settings.programs.filter(p => !inProgramsFolder(p.exe))
       .map(p => ({ key: p.exe, source: 'added', exe: p.exe, name: programName(p), entry: p, builds: null })),
   ];
   const rescanPrograms = () => {
+    let scanned = true;
     try { ({ programs: folderPrograms, broken: brokenPrograms } = scanPrograms(PROGRAMS)); } catch (e) {
       folderPrograms = []; brokenPrograms = [{ folder: 'programs', error: `the programs folder could not be read (${e.code || e.message})` }];
+      scanned = false;
     }
     let changed = false;
     if (settings.playWith && !programList().some(q => q.key === settings.playWith)) {
@@ -150,6 +152,10 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
     for (const id of Object.keys(settings.confirmedPrograms ?? {})) {
       if (!folderPrograms.some(q => q.id === id) && !brokenPrograms.some(b => b.id === id)) { delete settings.confirmedPrograms[id]; changed = true; }
     }
+    // (and so are its options switched on; not when the folder could not be listed: that says nothing about what is gone)
+    if (scanned) for (const id of Object.keys(settings.programOptions ?? {})) {
+      if (!folderPrograms.some(q => q.id === id) && !brokenPrograms.some(b => b.id === id)) { delete settings.programOptions[id]; changed = true; }
+    }
     if (changed) save();
   };
   rescanPrograms();
@@ -158,6 +164,24 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
     ? Object.hasOwn(settings.confirmedPrograms ?? {}, q.id) && settings.confirmedPrograms[q.id] === stampOf(q.dir)
     : isConfirmed(q.entry));
   const programFits = (q, game) => !q.builds || (!!game && q.builds.includes(game.build));
+  // The options of program folder `q` switched on for the folder's stamp `stamp` (programs.mjs readOptions): recorded with
+  // the stamp of the files the player switched them on for, so a program that changed shows them off and asks again.
+  const optionsOn = (q, stamp, options = q.options ?? []) => {
+    const on = q.source === 'folder' && stamp && Object.hasOwn(settings.programOptions ?? {}, q.id) ? settings.programOptions[q.id] : null;
+    return on ? options.filter(o => Object.hasOwn(on, o.id) && on[o.id] === stamp) : [];
+  };
+  // The options as the window shows them, read again whenever the folder's stamp changes: what the player sees (and
+  // answers) is the file of the stamp the page sends back, never text from an earlier scan beside a newer stamp.
+  const shownOptions = new Map();
+  const optionsAt = (q, stamp) => {
+    if (q.source !== 'folder' || !stamp) return [];
+    const known = shownOptions.get(q.id);
+    if (known && known.stamp === stamp) return known.options;
+    let options = [];
+    try { options = readOptions(q.dir); } catch { /* the next scan lists the program as broken */ }
+    shownOptions.set(q.id, { stamp, options });
+    return options;
+  };
   const gameIsRunning = () => {
     if (Date.now() - running.at > 3000) {
       try { running = { at: Date.now(), value: gameRunning() }; } catch { running = { at: Date.now(), value: false }; }
@@ -246,6 +270,11 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
         description: q.description ? shortText(q.description, DESCRIPTION_MAX) : null, builds: q.builds,
         fits: programFits(q, game), confirmed: programConfirmed(q), problem: problemOf(q.exe),
         stamp: q.source === 'folder' ? stampOf(q.dir) : null,
+        // (the program's own choices: shown as switches under it, their arguments added when it starts)
+        options: (() => {
+          const stamp = q.source === 'folder' ? stampOf(q.dir) : null, options = optionsAt(q, stamp), on = optionsOn(q, stamp, options);
+          return options.map(o => ({ id: o.id, label: o.label, description: o.description, confirm: o.confirm, on: on.includes(o) }));
+        })(),
         changed: q.source === 'folder' && Object.hasOwn(settings.confirmedPrograms ?? {}, q.id) && !programConfirmed(q),
       })),
       playWith: programList().some(q => q.key === settings.playWith) ? settings.playWith : null,
@@ -645,6 +674,40 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
         log(`program removed from the list: ${p.exe}`);
         return done();
       }
+      case 'POST /api/program-option': {
+        // One of a program folder's own options switched on or off. On, an option with a question needs the player's
+        // answer to it for exactly the files the dialog showed (body.stamp), as a program's start does.
+        if (phase !== 'ready') return reply('Options cannot be changed while the game is starting or running.');
+        const busy = programBusy();
+        if (busy) return reply(busy);
+        freshPrograms(); rescanPrograms();
+        if (typeof body.on !== 'boolean') return reply('Say whether the option is switched on or off.');
+        const q = programList().find(x => x.key === body.key && x.source === 'folder');
+        if (!q) return reply('No such option.');
+        // (the files hashed now, then their options read again: what is recorded is these files' option, and switching
+        // one on needs the stamp of the files the window showed it for)
+        const stamp = programStamp(q.dir);
+        if (!stamp) return reply(`${q.name}'s folder could not be read. Drop its zip again to reinstall it.`);
+        let fresh;
+        try { fresh = readOptions(q.dir); } catch (e) { return reply(`${q.name} cannot be used: ${e.message}`); }
+        const o = fresh.find(x => x.id === body.option);
+        if (!o) return reply('No such option.');
+        const all = Object.hasOwn(settings.programOptions ?? {}, q.id) ? { ...settings.programOptions[q.id] } : {};
+        if (body.on) {
+          if (body.stamp !== stamp || programStamp(q.dir) !== stamp) return reply(`${q.name} changed while you were looking at it: look at the option again, then switch it on again.`);
+          if (o.confirm && body.confirmed !== true) return reply(`${o.label} needs your answer first.`);
+          all[o.id] = stamp;
+          log(`option switched on for ${q.name}${q.version ? ` ${q.version}` : ''}: ${o.label} (${o.args.join(' ')})${o.confirm ? ', its question answered yes' : ''}`);
+        } else {
+          delete all[o.id];
+          log(`option switched off for ${q.name}: ${o.label}`);
+        }
+        settings.programOptions = { ...(settings.programOptions ?? {}), [q.id]: all };
+        if (!Object.keys(all).length) delete settings.programOptions[q.id];
+        save();
+        if (!lastSaveOk) return reply('The settings could not be saved (see the log): the change lasts only until the loader closes.');
+        return done();
+      }
       case 'POST /api/program-start': {
         if (phase !== 'ready') return reply('The loader is busy.');
         freshPrograms(); rescanPrograms(); problems.clear();
@@ -677,9 +740,19 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
           if (q.source === 'folder' && programStamp(q.dir) !== folderStamp) {
             return Promise.resolve({ error: 'its files changed just now: look at it again, then confirm it again' });
           }
-          return startProgram(p.exe, BASE, opts);
+          return startProgram(p.exe, BASE, { ...opts, extra });
         };
         const name = programName(p);
+        // (the arguments of its own options switched on, for exactly these files)
+        // (read again now, after folderStamp: the arguments are those of the files that stamp is, as checked again right
+        // before the start)
+        let extra = [];
+        if (q.source === 'folder') {
+          let fresh;
+          try { fresh = readOptions(q.dir); } catch (e) { return reply(`${q.name} cannot be started: ${e.message}`); }
+          if (programStamp(q.dir) !== folderStamp) return reply(`${q.name} changed just now: look at it again, then start it again.`);
+          extra = optionsOn(q, folderStamp, fresh).flatMap(o => o.args);
+        }
         // The frozen game: the program is given the copy's folder (--game) after the same check as Play (it checks
         // the folder again itself, and keeps its own saves for it). Mods that change code outside the game window are
         // confirmed by the player first, then written into the copy for the program's session (core.mjs
@@ -729,7 +802,7 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
           phase = 'playing'; wroteCopy = true; lastEnd = null;
           message = `${name} plays the frozen game. The mods that change the simulation stay written into it until ${name} and the game have closed.`;
           handedOff = { at: Date.now(), name, pid: started.pid };
-          log(`started ${name} (${p.exe} ${programArgs(BASE, gameDir, [...built.disk.keys()])}); it starts the frozen game itself, with the mods switched on here`);
+          log(`started ${name} (${p.exe} ${programArgs(BASE, gameDir, [...built.disk.keys()], extra)}); it starts the frozen game itself, with the mods switched on here`);
           session.then(end => { problem = end.problem; endSession(endKind(), end.message); }, e => {
             log(`error: ${e?.stack || e}`);
             problem = true;
@@ -738,7 +811,7 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
           return reply();
         }
         handedOff = { at: Date.now(), name, pid: started.pid }; lastEnd = null;
-        log(`started ${name} (${p.exe} ${programArgs(BASE, gameDir)}); it starts the ${gameDir ? 'frozen ' : ''}game itself, with the mods switched on here`);
+        log(`started ${name} (${p.exe} ${programArgs(BASE, gameDir, [], extra)}); it starts the ${gameDir ? 'frozen ' : ''}game itself, with the mods switched on here`);
         notice = `Started ${name}. It starts the ${gameDir ? 'frozen ' : ''}game itself, with the mods switched on here: follow its own window. You can close this one.`;
         return done(true);
       }
