@@ -1,7 +1,7 @@
 // The launcher's text menu (node launcher/main.mjs --console): the same steps as the window (launcher/gui.mjs), typed
 // at a prompt. Kept for development and for players who prefer it.
 import { createInterface } from 'node:readline/promises';
-import { scanMods, changeGroups } from '../patcher/mods.mjs';
+import { changeGroups } from '../patcher/mods.mjs';
 import { PAGE_BUNDLE } from '../patcher/page-text.mjs';
 import { findGame, gameRunning, steamExe, steamPath } from '../patcher/game.mjs';
 import { PIN, frozenPlaces } from '../patcher/frozen.mjs';
@@ -11,6 +11,7 @@ import {
   untrusted, trust, TRUST_TEXT, plain,
 } from './core.mjs';
 import { repairPlaces, frozenStatus, copyIn, steamDownload } from './freeze.mjs';
+import { findAllMods, workshopNote, activeAccount } from './workshop.mjs';
 
 export async function runConsole({ dryRun, port, gameDirArg }) {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -60,7 +61,10 @@ export async function runConsole({ dryRun, port, gameDirArg }) {
   const steam = steamExe();
   if (!steam) await exitAfterKey(1, 'Steam was not found on this PC. The game needs Steam.');
 
-  const { mods, broken } = scanMods(MODS);
+  // (the mods folder and the subscribed Steam Workshop items, launcher/workshop.mjs)
+  const found = findAllMods(MODS);
+  const { mods, broken } = found;
+  log(workshopNote(found));
   for (;;) {
     const game = chosenGame(settings, frozenGame(places, frozen.status === 'ready'), live);
     screen({ game, live, frozen, places, play: playChoice(settings) }, mods, broken, m => isEnabled(settings, m));
@@ -76,12 +80,19 @@ export async function runConsole({ dryRun, port, gameDirArg }) {
     if (answer) {
       const m = mods[Number(answer) - 1];
       if (!m) console.log('No mod with that number.');
-      else if (!m.builds.includes(game.build)) console.log(`${m.name} cannot run on this game version.`);
+      else if (!m.builds.includes(game.build)) console.log(`${plain(m.name)} cannot run on this game version.`);
       else { settings.enabled[m.id] = !isEnabled(settings, m); saveSettings(settings, log); }
       continue;
     }
+    // (the Workshop mods listed are those of the Steam account signed in when the list was read)
+    // (nobody signed in now, as when Steam was closed, changes nothing)
+    const account = found.workshop.status !== 'unreadable' ? activeAccount() : null;
+    if (account && account !== found.workshop.account) {
+      console.log('\nThe Steam account signed in has changed since the mod list was read. Start the loader again to list its Steam Workshop mods.');
+      continue;
+    }
     const { chosen, error } = chooseMods(mods, settings, game, broken);
-    if (error) { console.log(`\n${error}`); continue; }
+    if (error) { console.log(`\n${plain(error)}`); continue; }
     if (!chosen.length) {
       console.log(`\n${noModsMessage(mods, settings, game)}`);
       continue;
@@ -202,10 +213,11 @@ function screen({ game, live, frozen, places, play }, mods, broken, enabled) {
   mods.forEach((m, i) => {
     const fits = !!game && m.builds.includes(game.build);
     const box = !fits ? '[ unavailable ]' : enabled(m) ? '[x]' : '[ ]';
-    console.log(`  ${i + 1}. ${box} ${m.name} ${m.version}${m.author ? ` by ${m.author}` : ''}`);
+    // (a mod's own texts, from any author: shown without control characters)
+    console.log(`  ${i + 1}. ${box} ${plain(`${m.name} ${m.version}${m.author ? ` by ${m.author}` : ''}`)}${m.workshop ? ` (Steam Workshop item ${m.workshop})` : ''}`);
     if (!fits) console.log(`        made for game build ${m.builds.join(', ')}; the ${play === 'frozen' ? 'frozen' : 'Steam'} game is ${game?.build ?? 'not found'}. Wait for an updated version of this mod.`);
     if (m.requires?.length) {
-      const needs = m.requires.map(id => mods.find(o => o.id === id)?.name ?? `${id} (not installed)`);
+      const needs = m.requires.map(id => plain(mods.find(o => o.id === id)?.name ?? `${id} (not installed)`));
       console.log(`        needs: ${needs.join(', ')}`);
     }
     if (m.scripts?.length) console.log('        also runs its own script in the game\'s window');
@@ -221,13 +233,13 @@ function screen({ game, live, frozen, places, play }, mods, broken, enabled) {
       console.log(`        What it changes:`);
       for (const g of changeGroups(m)) {
         if (g.group) console.log(`
-          ${g.group.toUpperCase()}`);
-        for (const c of g.items) console.log(wrap(c, 104, '          - ', '            '));
+          ${plain(g.group.toUpperCase())}`);
+        for (const c of g.items) console.log(wrap(plain(c), 104, '          - ', '            '));
       }
       console.log('');
     }
   });
-  for (const b of broken) console.log(`  -  [ broken ] ${b.folder}: ${b.error}`);
+  for (const b of broken) console.log(`  -  [ broken ] ${plain(b.folder)}: ${plain(b.error)}`);
   console.log('\nType a number and Enter to switch a mod on or off; F or L and Enter to play the frozen or the live game;\n' +
     'G and Enter to get the frozen game. Press Enter to start the game, or Q then Enter to quit.');
 }

@@ -34,6 +34,43 @@ mods/
 
 Patch files and page scripts can sit anywhere inside the mod folder, including sub-folders. They cannot be outside it.
 
+## Mods in Steam Workshop items
+
+From loader 0.13.0 on, the loader also plays mods from the Steam Workshop items the player's own Steam account is
+subscribed to. A mod in an item is the same mod folder, placed at the item's top level:
+
+```
+<Steam library>\steamapps\workshop\content\940230\<item id>\
+  mod.json                the game's own entry for its mod menu (optional; the loader does not read it)
+  thumbnail.jpg           the Workshop page's picture (optional)
+  my-mod\                 a mod folder, exactly as in mods\ (any folder name)
+    mod.json
+    page\labels.js
+```
+
+- Each folder at the item's top level that holds a `mod.json` is a mod, read with the same strict checks as a folder in
+  the loader's `mods` folder. One item can hold several mods. Nothing deeper is searched, and the item's own top-level
+  `mod.json` (the game's mod menu entry, with `contentApi` and `tier`) is never read as a loader mod. The loader does
+  not change the mods in an item: Steam keeps them up to date.
+- An item holds at most 50 mods. A mod folder in it holds at most 5000 files and folders and 32 MB in all (about the
+  limits of a mod added to the `mods` folder), and no links (symbolic links or junctions). Otherwise none of the item's mods is read,
+  and the item or folder is listed with the reason.
+- Which items: those Steam lists as installed and subscribed to by the account signed in to Steam now (Steam's own
+  records: the `ActiveUser` it keeps in the registry and each library's `steamapps\workshop\appworkshop_940230.acf`).
+  On a shared PC, another account's items are not read. When Steam is not running or nobody is signed in, no item is
+  read and the loader's window says so.
+- The same mod `id` in two places (the `mods` folder and an item, or two items) is a conflict: none of its copies
+  plays, and each is listed with what to remove (delete the `mods` folder's copy, or unsubscribe from all but one
+  item). A broken copy counts too when its `id` can be read, so an old copy never silently takes the place of the
+  Workshop one, or the reverse.
+- Everything else is the same as for a mod in the `mods` folder: `builds`, `requires` (a mod may require one from the
+  other place), the on/off switch (by `id`), and the confirmation the loader asks before a mod that changes the
+  simulation first plays.
+- Programs (such as a multiplayer launcher) read the loader's `mods` folder themselves, so a Workshop mod plays when
+  the loader starts the game itself, not through a program. While a mod switched on in the `mods` folder is also in an
+  item, the loader does not start a program (the program would play the `mods` folder's copy).
+- Older loaders do not read Workshop items. Say in the item's description which loader version it needs.
+
 ## mod.json
 
 ```json

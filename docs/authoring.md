@@ -154,6 +154,12 @@ What the loader accepts when a zip or folder is added:
   dropped together): at most 20 items, 32 MB per zip, 32 MB and 5000 files unpacked in all; plain stored or deflated
   entries (no encryption, no ZIP64); paths inside the mod of at most 200 characters, with names Windows can store.
 
+You can also publish the mod on the Steam Workshop (loader 0.13.0 and later): put the mod folder at the top level of
+the item's folder, beside the game's own `mod.json` and thumbnail if you want the game's mod menu to list it, and
+upload the folder. Players who subscribe to the item get it in the loader's list by themselves, and Steam keeps it up
+to date. Layout and rules: [mods in Steam Workshop items](mod-format.md#mods-in-steam-workshop-items). Make sure the
+tool you upload with sends the whole folder, the mod folder included, not only the game's `mod.json` and pictures.
+
 To hand players a ready-to-play package with the loader and your mods in one zip:
 
 ```
@@ -332,6 +338,12 @@ itself:
   the same load order, and a mod the loader would play is never left out silently. A mod your program cannot run
   (a newer format, or a feature such as page scripts that your program does not support) should stop the start with
   a message naming it, not be skipped.
+  Mods from the player's Steam Workshop items (loader 0.13.0 and later,
+  [mods in Steam Workshop items](mod-format.md#mods-in-steam-workshop-items)) are not in this folder, and the loader
+  neither writes them into the frozen game for your session nor counts them when it checks a start for you: what your
+  program gets is exactly the `mods` folder, as before. Its window tells the player that a Workshop mod plays only when
+  the loader starts the game itself, and it does not start your program while a mod switched on in the folder is also
+  in a Workshop item. A program that wants Workshop mods reads the subscribed items itself, the same way.
 - `launcher-settings.json`: the player's switches. A mod is off only when `enabled[<mod id>]` is `false`; a missing
   or unreadable file switches nothing off. Read it; never write it. Its `trusted` field (`{ <mod id>: <version and hash> }`) is
   the loader's record of the mods (each version and its patches) the player confirmed playing with the same access to the PC as any

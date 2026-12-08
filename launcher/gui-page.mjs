@@ -474,13 +474,15 @@ export default String.raw`<!doctype html>
     $('g-action').textContent = action; hide('g-action', !action);
     $('g-action').onclick = function () { if (go) show(go); };
 
-    var on = s.mods.filter(function (m) { return m.fits && m.enabled; }).length;
+    // (through a program, a Workshop mod does not play: the program reads only the mods folder)
+    var via = activeProgram(s);
+    var on = s.mods.filter(function (m) { return m.fits && m.enabled && !(via && m.workshop); }).length;
     $('mods-count').textContent = s.mods.length ? on + ' of ' + s.mods.length + ' on' : '';
-    var key = JSON.stringify([s.mods, s.broken, s.programs, s.brokenPrograms, s.playWith, ready, s.game && s.game.build, s.game && s.game.frozen, s.play, s.live && s.live.build]);
+    var key = JSON.stringify([s.mods, s.broken, s.programs, s.brokenPrograms, s.playWith, ready, s.game && s.game.build, s.game && s.game.frozen, s.play, s.live && s.live.build, s.workshop]);
     if (key !== modsKey) { modsKey = key; renderMods(s, ready); }
 
     // The bar: Play (through the program switched on, if any) and what it would do
-    var play = $('play'), pn = $('play-note'), via = activeProgram(s);
+    var play = $('play'), pn = $('play-note');
     if (s.phase === 'ready') {
       var notReady = !!(s.game && s.game.frozen && !s.game.ready);
       // (a program may start with no mod switched on: it plays the mods the loader would play)
@@ -519,6 +521,11 @@ export default String.raw`<!doctype html>
       h.appendChild(el('span', 'mod-name', b.folder)); h.appendChild(el('span', 'chip bad', b.program ? 'Broken program' : 'Broken'));
       c.appendChild(h); c.appendChild(el('div', 'mod-alert', b.error)); bb.appendChild(c);
     });
+    // (the mods of the player's Steam Workshop subscriptions are read from Steam's own records while it runs)
+    var w = s.workshop || {};
+    if (w.status === 'no-account') bb.appendChild(el('div', 'note', 'Steam is not running, or nobody is signed in, so mods from your Steam Workshop subscriptions are not listed. Start Steam, then click Refresh.'));
+    else if (w.status === 'unreadable') bb.appendChild(el('div', 'note', 'Your Steam Workshop subscriptions could not be read (see the log), so mods from them are not listed. Click Refresh to try again.'));
+    else if (w.problems) bb.appendChild(el('div', 'note', 'Some of Steam’s records of your Workshop subscriptions could not be read (see the log), so some mods from them may be missing. Click Refresh to try again.'));
   }
   // A program in the mods list: switched on, Play starts the game through it (one at a time). It is not a mod: it
   // starts the game itself, with the mods switched on here, and can do anything on the PC.
@@ -588,13 +595,21 @@ export default String.raw`<!doctype html>
     } else if (m.outside && !frozenGame) {
       main.appendChild(el('div', 'mod-alert', 'Changes the simulation, which this game version runs outside the game window: it plays only in the frozen game, never in your Steam game.'));
     }
+    var via = m.workshop ? activeProgram(s) : null;
+    if (via && m.fits && m.enabled) main.appendChild(el('div', 'mod-alert', 'Does not play through ' + via.name + ', which reads only the loader’s mods folder. Switch ' + via.name + ' off to play this mod.'));
     top.appendChild(main);
+    if (m.workshop) {
+      var ws = el('span', 'chip', 'Steam Workshop');
+      ws.title = 'From your Steam Workshop subscriptions (item ' + m.workshop + '): Steam keeps it up to date.';
+      top.appendChild(ws);
+    }
     if (m.outside && frozenGame && m.fits) {
       var badge = el('span', 'chip warn', m.trusted ? 'Full PC access' : 'Full PC access · asks once');
       badge.title = 'Its code runs with the same access to your PC as any program you install.';
       top.appendChild(badge);
     }
     var more = el('div', 'mod-more');
+    if (m.workshop) more.appendChild(el('div', 'note', 'From the Steam Workshop (item ' + m.workshop + '), which your Steam account is subscribed to. Steam keeps it up to date; to remove it, unsubscribe on its Workshop page.'));
     if (m.outside && frozenGame) more.appendChild(el('div', 'note', 'Changes the simulation, which this game version runs outside the game window: written into the frozen game while you play, it runs with the same access to your PC as any program you install. Use only mods from authors you trust.'));
     if (m.scripts) more.appendChild(el('div', 'note', 'Also runs its own script in the game’s window.'));
     if (m.wording) more.appendChild(el('div', 'note', 'Also changes wording in the game’s window (English and French).'));
@@ -711,7 +726,7 @@ export default String.raw`<!doctype html>
       ask('Start ' + p.name + (p.version ? ' ' + p.version : '') + (p.author ? ' by ' + p.author : '') + '?', p.exe, note, 'Start it', function () {
         api('POST', 'program-start', { key: p.key, confirmed: true, stamp: shown, trust: trust });
       });
-    });
+    }, true);
   }
   // One of a program's own options switched on or off. On, an option with a question is asked first (in the page's own
   // dialog); the answer carries the stamp of the program the dialog was about, as a program's start does.
@@ -727,8 +742,9 @@ export default String.raw`<!doctype html>
   }
   // Mods switched on that run with the same access to the PC as any program (they change code the game runs outside its
   // window, written into the frozen game) are confirmed before they play (again when their code changes); then(answer) goes on.
-  function trustThen(then) {
-    var asks = st && st.game && st.game.frozen && !st.dryRun ? st.mods.filter(function (m) { return m.fits && m.enabled && m.outside && !m.trusted; }) : [];
+  // (forProgram: a program's start, which plays only the mods folder's mods, never a Workshop mod)
+  function trustThen(then, forProgram) {
+    var asks = st && st.game && st.game.frozen && !st.dryRun ? st.mods.filter(function (m) { return m.fits && m.enabled && m.outside && !m.trusted && !(forProgram && m.workshop); }) : [];
     if (!asks.length) return then(undefined);
     ask('Play mods that have the same access to your PC as any program?',
       // (each part cut on its own, so a long name never hides the id or the author)

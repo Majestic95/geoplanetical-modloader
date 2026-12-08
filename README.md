@@ -22,7 +22,8 @@ Not affiliated with the developers of Geoplanetical.
    in a folder, the loader copies that instead.
 3. Download each mod's `.zip` from its author's page and drop it onto the loader's window (no need to unzip it), or
    click **Add mods...**. The loader checks the mod, adds it to its `mods` folder and replaces an older version of
-   the same mod.
+   the same mod. A mod published on the Steam Workshop needs no zip: subscribe to its item in Steam, and the loader
+   lists it by itself (marked **Steam Workshop**) while Steam is running and signed in to your account.
 4. Switch mods on or off and click **Play**. When the game closes, the loader is ready again: **Play again**.
 5. To play the same mods through another program, such as a multiplayer launcher, drop its zip on the window like a
    mod: it is listed with the mods, marked **Program**. Switch it on, and the main button becomes **Play with** and
@@ -93,7 +94,7 @@ Source layout:
 | Folder | Contents |
 |---|---|
 | `patcher/` | Mod loading and validation (`mods.mjs`), the patch engine (`patch-engine.mjs`), game detection (`game.mjs`), the frozen game's pin, check and start (`frozen.mjs`), writing code the game runs outside its window into the frozen game and putting it back (`copy-bundles.mjs`), the launch-and-attach runtime (`runner.mjs`, `session.mjs`, `cdp.mjs`), the author command-line tools `build.mjs` and `launch.mjs`, and tests |
-| `launcher/` | The player launcher: a window served on 127.0.0.1 (`gui.mjs`, `gui-page.mjs`), adding mods from a zip or folder (`install.mjs`), a text menu (`console.mjs`), shared steps (`core.mjs`), and the packager (`package.mjs`) |
+| `launcher/` | The player launcher: a window served on 127.0.0.1 (`gui.mjs`, `gui-page.mjs`), adding mods from a zip or folder (`install.mjs`), the mods of subscribed Steam Workshop items (`workshop.mjs`), a text menu (`console.mjs`), shared steps (`core.mjs`), and the packager (`package.mjs`) |
 | `tools/` | Author tools for reading the game's minified code and porting mods to new game builds |
 | `docs/` | Format specification and authoring guide |
 

@@ -45,6 +45,11 @@ INSTALLING MODS
    at once. The loader checks each mod before adding it and puts it in the "mods" folder here. Adding a new
    version of a mod replaces the old one (which goes to the Recycle Bin); its switch stays as you left it.
    You can also unzip a mod into the "mods" folder yourself (see mods\README.txt) and click "Refresh".
+4. Mods on the Steam Workshop: subscribe to the mod's Workshop item in Steam. The loader lists it by itself,
+   marked "Steam Workshop", while Steam is running and signed in to your account (click "Refresh" if the
+   loader was already open). Steam keeps it up to date; to remove it, unsubscribe. Keep only one copy of a
+   mod: if the same mod is also in the "mods" folder, neither copy plays until you delete one. A Workshop
+   mod plays when the loader starts the game itself, not through a program such as a multiplayer launcher.
 
 
 PLAYING

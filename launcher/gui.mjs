@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join, relative, isAbsolute, sep } from 'node:path';
-import { scanMods, changeGroups } from '../patcher/mods.mjs';
+import { changeGroups } from '../patcher/mods.mjs';
 import { PAGE as PAGE_SCRIPTS, PAGE_BUNDLE } from '../patcher/session.mjs';
 import { findGame, gameRunning, steamExe, steamPath } from '../patcher/game.mjs';
 import { PIN, frozenPlaces } from '../patcher/frozen.mjs';
@@ -23,6 +23,7 @@ import {
 import { repairPlaces, frozenStatus, copyIn, steamDownload, isAbort, openSteamConsole } from './freeze.mjs';
 import { installMods, itemsFromPage, readChosen, MAX_BYTES } from './install.mjs';
 import { scanPrograms, programStamp, programLook, readOptions } from './programs.mjs';
+import { findAllMods, programMods, workshopNote, activeAccount } from './workshop.mjs';
 import PAGE from './gui-page.mjs';
 
 const LOG_LINES = 400;
@@ -37,6 +38,16 @@ export const DESCRIPTION_MAX = 300;
 const ERROR_MAX = 600;
 // eslint-disable-next-line no-control-regex
 export const shortText = (s, max) => { const t = String(s).replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, ' ').trim(); return t.length > max ? `${t.slice(0, max - 1)}…` : t; };
+// What a mod says it changes, cut: at most CHANGES_MAX items in all, each cut like a description, longer.
+const CHANGES_MAX = 1000;
+const shortChanges = groups => {
+  let left = CHANGES_MAX;
+  return groups.map(g => {
+    const items = g.items.slice(0, Math.max(left, 0)).map(c => shortText(c, 1000));
+    left -= items.length;
+    return { ...g, group: g.group ? shortText(g.group, 120) : g.group, items };
+  }).filter(g => g.items.length);
+};
 const GONE_MS_BROWSER = 150000;
 export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
   if (!await takeLock()) {
@@ -69,7 +80,20 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
   let task = null;
   const current = () => chosenGame(settings, frozenGame(places, frozen.status === 'ready'), live);
   const frozenSaves = () => !!places && existsSync(join(places.data, 'saves'));
-  let { mods, broken } = scanMods(MODS);
+  // The mods: the loader's mods folder and the subscribed Steam Workshop items (launcher/workshop.mjs); `workshop`: what
+  // was read from Steam's records ({ status, account, items, problems }); `found`: the whole result (what a program is
+  // given: programMods). Read again by scan(), which logs what changed there.
+  const none = { mods: [], broken: [] };
+  let mods = [], broken = [], workshop = { status: 'ok', account: null, items: 0, problems: [] }, workshopSaid = null;
+  let found = { ...none, own: none, workshop };
+  const scan = () => {
+    const r = findAllMods(MODS);
+    ({ mods, broken, workshop } = r);
+    found = r;
+    const said = workshopNote(r);
+    if (said !== workshopSaid) { workshopSaid = said; log(said); }
+  };
+  scan();
   // phase: ready (choose and start) | building | playing ; message: the latest notice or refusal ; notice: what the
   // last action did when it succeeded (a mod added), until the next action
   // problem: the mods may not be active in the game (red); warning: a page script failed, the game runs modded (amber)
@@ -222,9 +246,9 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
     phase = 'ready'; message = null; notice = null; wroteCopy = false; handedOff = null;
     lastEnd = text ? { kind, text } : null;
     try { live = findGame(settings.gameDir || null); } catch (e) { log(`could not look for the Steam game again after the session: ${e?.message || e}`); }
-    try { ({ mods, broken } = scanMods(MODS)); } catch (e) {
+    try { scan(); } catch (e) {
       // (never the previous list: a mod removed meanwhile must not play from memory)
-      mods = []; broken = [];
+      mods = []; broken = []; found = { ...none, own: none, workshop };
       log(`could not read the mods folder again after the session: ${e?.message || e}`);
       message = 'The mods folder could not be read again. Click Refresh.';
     }
@@ -257,12 +281,17 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
       gameRunning: phase === 'playing' ? true : gameIsRunning(),
       modsFolder: MODS,
       mods: mods.map(m => ({
-        id: m.id, name: m.name, version: m.version, author: m.author || null, description: shortText(m.description, DESCRIPTION_MAX), requires: m.requires || [],
-        builds: m.builds, changes: changeGroups(m), scripts: m.scripts.length, wording: m.patches.some(p => p.bundle === PAGE_BUNDLE), outside: outside.has(m.id), trusted: !untrusted(settings, [m]).length, trustKey: trustKey(m),
-        fits: !!game && m.builds.includes(game.build), enabled: isEnabled(settings, m),
+        // (a mod's own texts are cut, as for a description: a mod from anyone's Workshop item could make them huge)
+        id: m.id, name: shortText(m.name, 120), version: shortText(m.version, 40), author: m.author ? shortText(m.author, 120) : null,
+        description: shortText(m.description, DESCRIPTION_MAX), requires: m.requires || [],
+        builds: m.builds, changes: shortChanges(changeGroups(m)), scripts: m.scripts.length, wording: m.patches.some(p => p.bundle === PAGE_BUNDLE), outside: outside.has(m.id), trusted: !untrusted(settings, [m]).length, trustKey: trustKey(m),
+        fits: !!game && m.builds.includes(game.build), enabled: isEnabled(settings, m), workshop: m.workshop ?? null,
       })),
       // (error texts can quote a mod's or program's own file: cut and cleaned like a description)
-      broken: broken.map(b => ({ folder: b.folder, error: shortText(b.error, ERROR_MAX) })),
+      broken: broken.map(b => ({ folder: shortText(b.folder, 200), error: shortText(b.error, ERROR_MAX), workshop: b.workshop ?? null })),
+      // (Steam's records of the Workshop subscriptions: 'ok', 'no-account' (Steam not running, or nobody signed in),
+      // 'unreadable')
+      workshop: { status: workshop.status, items: workshop.items, problems: workshop.problems.length },
       // stamp: what the confirmation dialog shows the player is sent back with the answer, so it confirms that, not
       // whatever is there by the time it arrives; changed: confirmed before, but the program has changed since
       programs: programList().map(q => ({
@@ -344,6 +373,17 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
     if (!game) return 'Choose the game folder first.';
     if (game.frozen && !game.ready) return frozenRefusal();
     if (!steam) return 'Steam was not found on this PC. The game needs Steam.';
+    // (the Workshop mods listed are those of the Steam account signed in when the list was read: another account
+    // since then, and the list is read again first; nobody signed in now, as when Steam was closed, changes nothing)
+    const account = workshop.status !== 'unreadable' ? activeAccount() : null;
+    if (account && account !== workshop.account) {
+      try { scan(); } catch (e) {
+        mods = []; broken = []; found = { ...none, own: none, workshop };
+        log(`could not read the mods folder again: ${e?.message || e}`);
+        return 'The mods folder could not be read again. Click Refresh.';
+      }
+      return 'The Steam account signed in has changed since the mod list was read: the list now shows its Steam Workshop mods. Check it, then press Play again.';
+    }
     const { chosen, error } = chooseMods(mods, settings, game, broken);
     if (error) return error;
     if (!chosen.length) return noModsMessage(mods, settings, game);
@@ -413,36 +453,49 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
     let added, kept;
     try { ({ added, kept } = installMods(read(), MODS, { programsDir: PROGRAMS })); } catch (e) {
       log(`could not add ${from}: ${e.message}`);
-      ({ mods, broken } = scanMods(MODS)); rescanPrograms();
+      scan(); rescanPrograms();
       // (Windows refuses to move a folder while a program in it runs)
       const inUse = /\b(EPERM|EBUSY|EACCES)\b/.test(e.message) ? ' A file in it is in use: close the program (and the game), then add it again.' : '';
       return `Could not add it: ${e.message}${inUse}`;
     } finally {
       lastSeen = Date.now(); // the install blocks; polls queued meanwhile are read only after the next timer check
     }
-    ({ mods, broken } = scanMods(MODS)); rescanPrograms(); problems.clear();
+    scan(); rescanPrograms(); problems.clear();
     for (const a of added) {
       log(`added ${a.kind === 'program' ? 'the program ' : ''}${a.name} ${a.version} to ${a.kind === 'program' ? 'programs' : 'mods'}\\${a.folder}` +
         (a.from.length ? ` (replaced folder ${a.from.join(', ')}${a.replaced.length ? `, version ${a.replaced.join(', ')}` : ''})` : ''));
     }
     if (kept) log(`the replaced copies could not be moved to the Recycle Bin; they are in ${kept}`);
     const game = current();
-    const unfit = added.filter(a => a.kind === 'mod' && (!game || !mods.find(m => m.id === a.id)?.builds.includes(game.build)));
     const programs = added.filter(a => a.kind === 'program');
+    // (a mod also in a subscribed Workshop item: neither copy plays until one is removed, launcher/workshop.mjs)
+    const twice = added.filter(a => a.kind === 'mod' && broken.some(b => b.id === a.id && b.workshop));
+    const unfit = added.filter(a => a.kind === 'mod' && !twice.includes(a) && (!game || !mods.find(m => m.id === a.id)?.builds.includes(game.build)));
     notice = `Added ${added.map(a => `${a.name} ${a.version}${a.kind === 'program' ? ' (a program)' : ''}${a.replaced.length ? ` (replacing ${a.replaced.join(', ')})` : ''}`).join(', ')}.` +
       (added.some(a => a.from.length) ? (kept ? ` The previous copy is kept in ${kept}.` : ' The previous copy is in the Recycle Bin.') : '') +
       (unfit.length ? ` ${unfit.map(a => a.name).join(', ')} ${unfit.length > 1 ? 'are' : 'is'} not made for your game version yet.` : '') +
-      (programs.length ? ' Switch a program on in the list to play through it; the loader asks you once before it first starts it.' : '');
+      (programs.length ? ' Switch a program on in the list to play through it; the loader asks you once before it first starts it.' : '') +
+      (twice.length ? ` ${twice.map(a => a.name).join(', ')} ${twice.length > 1 ? 'are' : 'is'} also in your Steam Workshop subscriptions: no copy plays until you remove one (see the list).` : '');
     return null;
   };
 
   // Why program `p` cannot be started now, or null: core.mjs programRefusal, then what needs Steam and Windows.
   const refuseProgram = (p, confirmed) => {
     const game = current();
-    const refusal = programRefusal(p, { confirmed, dryRun, game, mods, broken, settings, saved: readSettings().enabled });
+    // (a program reads the mods folder itself, as it is: launcher/workshop.mjs programMods)
+    const given = programMods(found);
+    const refusal = programRefusal(p, { confirmed, dryRun, game, mods: given.mods, broken: given.broken, settings, saved: readSettings().enabled });
     // (a frozen game that is not ready: being checked, or unreadable, says so instead of "get it")
     if (refusal) return refusal === FROZEN_NOT_READY ? frozenRefusal() : refusal;
     const name = programName(p);
+    // (a mod switched on in both the mods folder and a Workshop item: the window says no copy plays, but the program
+    // would play the mods folder's copy)
+    // (one the program would not play anyway, switched off or not made for this game version, does not stop it)
+    const both = given.conflicts.filter(id => isEnabled(settings, { id }) && given.mods.some(m => m.id === id && m.builds.includes(game.build)));
+    if (both.length) {
+      return `${both.map(id => `The mod ${id}`).join(', ')} ${both.length > 1 ? 'are' : 'is'} both in the mods folder and in your Steam Workshop ` +
+        `subscriptions, and no copy plays until only one is left (see the list). Delete the mods folder's copy or unsubscribe from the Workshop item, then start ${name} again.`;
+    }
     const blocker = programBusy() || (task ? 'Wait until the frozen game is set up, or cancel it.' : null) || launchBlocker(settings, game);
     if (blocker) return blocker;
     try { running = { at: Date.now(), value: gameRunning() }; } catch (e) {
@@ -544,7 +597,7 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
         if (phase !== 'ready') return reply('Wait until the session is over.');
         const busy = programBusy();
         if (busy) return reply(busy);
-        live = findGame(settings.gameDir || null); ({ mods, broken } = scanMods(MODS));
+        live = findGame(settings.gameDir || null); scan();
         freshPrograms(); problems.clear(); rescanPrograms();
         if (!task) checkFrozen();
         return done();
@@ -758,7 +811,9 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
         // confirmed by the player first, then written into the copy for the program's session (core.mjs
         // programSession, --written), and this window follows that session until the copy is put back.
         const game = current();
-        const outside = game.frozen ? outsideMods(chooseMods(mods, settings, game, broken).chosen ?? [], game) : [];
+        // (the mods folder as it is: what the program itself reads, launcher/workshop.mjs programMods)
+        const given = programMods(found);
+        const outside = game.frozen ? outsideMods(chooseMods(given.mods, settings, game, given.broken).chosen ?? [], game) : [];
         if (outside.length) {
           const refused = confirmTrust(outside, body.trust);
           if (refused) return reply(refused);
@@ -768,7 +823,7 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
         let started;
         try {
           if (outside.length) {
-            built = buildMods(game, chooseMods(mods, settings, game, broken).chosen, log);
+            built = buildMods(game, chooseMods(given.mods, settings, game, given.broken).chosen, log);
             lastSeen = Date.now(); // the build blocks; polls queued meanwhile are read only after the next timer check
             if (built.error) return reply(built.error);
           }

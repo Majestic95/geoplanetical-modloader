@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.13.0 (not released yet)
+
+- **Mods from the Steam Workshop.** The loader also plays mods from the Workshop items your own Steam account is
+  subscribed to. Subscribe to a mod's item in Steam and it appears in the list, marked **Steam Workshop**, with its
+  switch; Steam keeps it up to date, and unsubscribing removes it.
+  - A mod in an item is the same mod folder as in `mods`, at the item's top level (the item's own top-level
+    `mod.json`, the game's mod menu entry, is not read). One item can hold several mods. See
+    [docs/mod-format.md#mods-in-steam-workshop-items](docs/mod-format.md#mods-in-steam-workshop-items).
+  - Only items Steam lists as installed and subscribed to by the account signed in now are read, from Steam's own
+    records; another account's items on a shared PC are not. When Steam is not running, the window says the Workshop
+    mods are not listed (start Steam, then **Refresh**). When another account signs in to Steam before **Play**, the
+    list is read again first.
+  - An item holds at most 50 mods, and a mod folder in it at most 5000 files and folders and 32 MB (about the limits
+    of a mod added to the `mods` folder) and no links; otherwise that item's mods are not read, and the window says why.
+  - The same mod in the `mods` folder and an item, or in two items: none of its copies plays, and each says what to
+    remove.
+  - Mods that change the simulation are confirmed before they first play, as for any mod.
+  - Programs (such as a multiplayer launcher) still get exactly the `mods` folder: a Workshop mod plays when the
+    loader starts the game itself, and the window says so when a program is switched on. While a mod switched on in
+    the `mods` folder is also in an item, a program is not started.
+- The text menu (`--console`) shows the texts of mods (names, authors, change lists, errors) without control characters.
+- No change to the mod format.
+
 ## 0.12.0 (2026-12-07)
 
 - **The frozen game moves to game 1.2.3 (build `27215608`).** It replaces 1.2.0 (`27016717`): the window shows the
