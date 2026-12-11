@@ -352,7 +352,7 @@ export default String.raw`<!doctype html>
     else if (s.phase === 'playing' && s.problem) banner('bad', 'The mods could NOT be confirmed active in part of the game (see Details (log) in the main view). This session may be playing the unmodded game: close the game without saving, and report it with the log.');
     else if (s.phase === 'playing') {
       banner(s.warning ? 'warn' : 'ok', (s.message ? s.message + ' ' : '') + 'The game runs with the mods. ' +
-        (s.warning ? 'A mod’s page script or wording change failed or did not run (see the log): what that mod shows on screen may be missing; the game itself is unaffected. ' : '') +
+        (s.warning ? 'A mod’s page script, wording change or added choices failed or did not run (see the log): what that mod shows on screen may be missing' + (s.mods.some(function (m) { return m.fits && m.enabled && m.options; }) ? ', and a campaign started now gets the default of a missing campaign setting' : '') + '; the game itself is unaffected. ' : '') +
         'You can minimise or close this window: the loader keeps the mods active in the background until you quit the game. Saves made now need the mods to load correctly.');
     } else if (adding) banner('info', 'Adding the mod…');
     else if (s.message) banner('warn', s.message);
@@ -613,6 +613,7 @@ export default String.raw`<!doctype html>
     if (m.outside && frozenGame) more.appendChild(el('div', 'note', 'Changes the simulation, which this game version runs outside the game window: written into the frozen game while you play, it runs with the same access to your PC as any program you install. Use only mods from authors you trust.'));
     if (m.scripts) more.appendChild(el('div', 'note', 'Also runs its own script in the game’s window.'));
     if (m.wording) more.appendChild(el('div', 'note', 'Also changes wording in the game’s window (English and French).'));
+    if (m.options) more.appendChild(el('div', 'note', 'Adds choices to the game’s window: campaign settings on the new game and settings screens, or a choice on an order.'));
     if (m.requires.length) {
       more.appendChild(el('div', 'note', 'Needs: ' + m.requires.map(function (id) {
         var r = s.mods.filter(function (o) { return o.id === id; })[0];

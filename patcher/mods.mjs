@@ -4,25 +4,32 @@
 // The format is specified for mod authors in docs/mod-format.md; keep the two in step.
 //
 // mod.json   { id, name, version, description, builds: [buildId], patches: ["patches/<file>.json", ...],
-//              format?: 1 | 2 | 3, author?, requires?: [modId], changes?: [entry, ...], scripts?: ["<file>.js", ...] }
+//              format?: 1 | 2 | 3 | 4, author?, requires?: [modId], changes?: [entry, ...], scripts?: ["<file>.js", ...],
+//              campaignRules?: [rule, ...], orderChoices?: [choice, ...] }
 //              (changes shown by the launcher), each entry a change ("one or two plain sentences") or a group of them:
 //              { group: "Heading", items: [...] }. scripts needs format 2; with scripts, format 2 may leave out patches.
+//              campaignRules and orderChoices (data the loader turns into page code: patcher/page-options.mjs) need
+//              format 4; a mod with either may leave out patches.
 // patch file { id, finding?, effect, bundle, edits: [{ anchor, find, replace, near?, determinismOk? }] }
 //              bundle: a *-worker.bundle.js, or app.bundle.js for wording changes (needs format 3).
-// Loaded:    { ...mod.json, dir, patches: [patch file, ...], scripts: [{ path, text }] } (both lists always present)
+// Loaded:    { ...mod.json, dir, patches: [patch file, ...], scripts: [{ path, text }], campaignRules: [...],
+//              orderChoices: [...] } (the lists always present)
 import { readFileSync, readdirSync, existsSync, statSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { Script } from 'node:vm';
 import { wrap } from './page-script.mjs';
 import { PAGE_BUNDLE, deliverable } from './page-text.mjs';
+import { readCampaignRules, readOrderChoices } from './page-options.mjs';
 
 // The mod format this loader reads. A mod declares a higher one only when it uses fields added later; this loader
 // then lists it as needing a newer loader instead of rejecting a field it does not know.
 // 1: patches (loader 0.3.0). 2: adds scripts for the game's page, patches optional with scripts (loader 0.4.0).
 // 3: adds wording changes to app.bundle.js, which older loaders accepted and then silently did not deliver (loader 0.7.0).
-export const FORMAT = 3;
+// 4: adds campaignRules and orderChoices, patches optional with either (loader 0.14.0).
+export const FORMAT = 4;
 const MOD_KEYS = ['id', 'name', 'version', 'description', 'builds'];
-const MOD_OPTIONAL = ['patches', 'changes', 'format', 'author', 'requires', 'scripts'];
+const MOD_OPTIONAL = ['patches', 'changes', 'format', 'author', 'requires', 'scripts', 'campaignRules', 'orderChoices'];
+const OPTIONS = ['campaignRules', 'orderChoices'];
 // Page scripts: per file and per mod, and how a script path is written (plain segments, no "." or "..").
 const MAX_SCRIPT = 2 * 1024 * 1024;
 const MAX_SCRIPTS = 20;
@@ -99,9 +106,12 @@ function loadMod(dir) {
   }
   exactKeys(m, MOD_KEYS, MOD_OPTIONAL, file);
   if ('scripts' in m && (m.format ?? 1) < 2) throw new Error(`${file}: scripts need mod format 2: add "format": 2`);
-  // patches is required, as in format 1, unless a format-2 mod has scripts instead.
-  if (!('patches' in m) && !('scripts' in m)) {
-    throw new Error(`${file}: missing field "patches"${(m.format ?? 1) >= 2 ? ' (a format-2 mod may have "scripts" instead)' : ''}`);
+  for (const k of OPTIONS) if (k in m && (m.format ?? 1) < 4) throw new Error(`${file}: ${k} needs mod format 4: add "format": 4`);
+  // patches is required, as in format 1, unless a format-2 mod has scripts or a format-4 mod declares options instead.
+  if (!('patches' in m) && !('scripts' in m) && !OPTIONS.some(k => k in m)) {
+    const instead = (m.format ?? 1) >= 4 ? ' (a format-4 mod may have "scripts", "campaignRules" or "orderChoices" instead)'
+      : (m.format ?? 1) >= 2 ? ' (a format-2 mod may have "scripts" instead)' : '';
+    throw new Error(`${file}: missing field "patches"${instead}`);
   }
   const text = c => typeof c === 'string' && c.trim();
   const entry = c => text(c) || (c && typeof c === 'object' && !Array.isArray(c) && Object.keys(c).sort().join() === 'group,items' &&
@@ -161,7 +171,9 @@ function loadMod(dir) {
       return { path: rel, text };
     });
   }
-  return { ...m, dir, patches, scripts };
+  const campaignRules = 'campaignRules' in m ? readCampaignRules(m.campaignRules, file) : [];
+  const orderChoices = 'orderChoices' in m ? readOrderChoices(m.orderChoices, file) : [];
+  return { ...m, dir, patches, scripts, campaignRules, orderChoices };
 }
 
 // A value quoted in a message, anything outside printable ASCII escaped (no line breaks of its own in a message) and

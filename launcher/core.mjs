@@ -12,7 +12,8 @@ import { createServer as createNetServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { Script, compileFunction } from 'node:vm';
 import { isSea } from 'node:sea';
-import { buildBundle } from '../patcher/patch-engine.mjs';
+import { buildBundle, bundlesFor } from '../patcher/patch-engine.mjs';
+import { checkSimulationRules, declaresPageOptions, SIMULATION_BUNDLE } from '../patcher/page-options.mjs';
 import { requirementProblem, orderMods } from '../patcher/mods.mjs';
 import { findGame, originalBundle, unpackedBundles, gameRunning } from '../patcher/game.mjs';
 import { launchAndServe } from '../patcher/runner.mjs';
@@ -20,7 +21,7 @@ import { PIN, checkFolder, checkProblem, copySavesOnce, steamRunning, errorCode 
 import { PAGE, PAGE_BUNDLE } from '../patcher/session.mjs';
 import { settleCopy, writeBundles, restoreBundles, noteWrap, readNotes, noteJudge, newNonce } from '../patcher/copy-bundles.mjs';
 
-export const VERSION = '0.13.0';
+export const VERSION = '0.14.0';
 export const PRODUCT = 'Geoplanetical Mod Loader';
 // Packaged: everything sits beside the executable. Development: the repository root (mods/ is the repo's).
 export const BASE = isSea() ? dirname(process.execPath) : join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -407,7 +408,8 @@ export function buildMods(game, chosen, log, { inUse = gameRunning } = {}) {
   const scripts = chosen.flatMap(m => m.scripts.map(s => ({ mod: m.id, path: s.path, text: s.text })));
   if (scripts.length) log(`page: ${scripts.length} script(s) ready (${scripts.map(s => `${s.mod}/${s.path}`).join(', ')})`);
   try {
-    for (const bundle of [...new Set(chosen.flatMap(m => m.patches.map(p => p.bundle)))].sort()) {
+    const built = new Map();
+    for (const bundle of bundlesFor(chosen)) {
       const r = buildBundle(originalBundle(game, bundle), chosen, { build: game.build, bundle });
       if (!r) continue;
       // Compile only: a broken result never reaches the game. A bundle the game loads with require() is compiled as
@@ -416,13 +418,21 @@ export function buildMods(game, chosen, log, { inUse = gameRunning } = {}) {
       if (outsideNames.has(bundle)) compileFunction(r.text, ['exports', 'require', 'module', '__filename', '__dirname'], { filename: bundle });
       else new Script(r.text, { filename: bundle });
       (outsideNames.has(bundle) ? disk : payloads).set(bundle, r.text);
+      built.set(bundle, r.text);
       log(`${bundle}: ${r.report.length} change(s) ready`);
       const entries = r.report.filter(e => e.entry).map(e => `${e.mod}: ${e.entry}`);
       if (entries.length) log(`wording changed: ${entries.join(', ')}`);
+      const options = r.loaded.filter(m => m.options).map(m => m.id);
+      if (options.length) log(`campaign rules and order choices added to the game's window: ${options.join(', ')}`);
     }
+    // A campaign rule the simulation does not hold would stop every new campaign: checked on the simulation as the
+    // mods leave it.
+    if (chosen.some(m => m.campaignRules?.length)) checkSimulationRules(built.get(SIMULATION_BUNDLE) ?? originalBundle(game, SIMULATION_BUNDLE), chosen);
   } catch (e) {
     log(`the mods could not be applied: ${e.message}`);
-    return { error: `The mods could not be applied: ${e.message}. Nothing was started. Switch the named mod off, or check for an updated version of it.` };
+    // (the message can quote a mod's name: shown as one plain line, cut)
+    const why = plain(e.message), cut = why.length > 1000 ? `${why.slice(0, 997)}...` : why;
+    return { error: `The mods could not be applied: ${cut}. Nothing was started. Switch the named mod off, or check for an updated version of it.` };
   }
   return { payloads, disk, scripts };
 }
@@ -589,6 +599,7 @@ export async function playSession({ steam, frozen = null, port, payloads, disk =
   }
   log(`starting Geoplanetical ${frozen ? `from the frozen copy (build ${PIN.build})` : 'through Steam'} with ${chosen.map(m => m.name).join(', ')}`);
   let problem = false, pageFailed = false, pageMissing = false, wordingMissing = false, wordingBroken = false;
+  const options = (chosen || []).some(declaresPageOptions);
   const confirmed = new Set();
   const onSwap = ({ bundle, status, detail }) => {
     try { report({ bundle, status }); } catch { /* the front end's display only */ }
@@ -599,8 +610,9 @@ export async function playSession({ steam, frozen = null, port, payloads, disk =
     }
     if (status === 'patched') { confirmed.add(bundle); return log(`mods active (${bundle})`); }
     if (bundle === PAGE_BUNDLE && status !== 'broken') {
-      return log(`THE WORDING CHANGES ARE NOT ACTIVE (${status}): ${detail || status}. The game shows its own text; its code and ` +
-        'simulation mods are unaffected. Report it to the mod\'s author, with launcher.log.');
+      return log(`THE CHANGES TO THE GAME'S WINDOW ARE NOT ACTIVE (${status}): ${detail || status}. The game shows its own text` +
+        (options ? ', and without the campaign settings and order choices mods add (a campaign started now gets their defaults, fixed)' : '') +
+        '; its code and simulation mods are unaffected. Report it to the mod\'s author, with launcher.log.');
     }
     if (bundle === PAGE) {
       if (status === 'broken') pageFailed = true;
@@ -630,7 +642,7 @@ export async function playSession({ steam, frozen = null, port, payloads, disk =
   if (after?.changed) problem = true;
   if (payloads.has(PAGE_BUNDLE) && !confirmed.has(PAGE_BUNDLE)) {
     wordingMissing = true;
-    if (!wordingBroken) log('the wording changes were never confirmed active: the game most likely showed its own text.');
+    if (!wordingBroken) log(`the changes to the game's window (wording${options ? ', campaign settings, order choices' : ''}) were never confirmed active: the game most likely showed its own.`);
   }
   const missing = [...payloads.keys()].filter(b => b !== PAGE_BUNDLE && !confirmed.has(b));
   if (missing.length) {
@@ -649,7 +661,7 @@ export async function playSession({ steam, frozen = null, port, payloads, disk =
     message: (problem
       ? 'Something went wrong (see the log). Saves from that session may be unmodded. launcher.log beside this program has the details.'
       : warning
-        ? 'The game has closed. The mods were active, but a page script or a wording change failed or did not run, so what a mod shows on screen may have been missing (see the log).'
+        ? 'The game has closed. The mods were active, but a page script, a wording change or a mod\'s added choices failed or did not run, so what a mod shows on screen may have been missing (see the log).'
         : idle
           ? 'The game has closed. The mods that change the simulation never started: no game was started or loaded, or the loader could not see them start (see the log).'
           : 'The game has closed. The mods were active the whole session.') + later,

@@ -93,6 +93,16 @@ its key (`"enr.moon.note":"`), set `"format": 3`, and follow [Wording changes](m
 patch can change the text of existing entries and nothing else, and `patcher/build.mjs` refuses anything more with a
 message naming the edit. Keep it in a mod of its own: multiplayer launchers that read format 2 refuse a format-3 mod.
 
+### Campaign settings and order choices (format 4)
+
+To let the player choose how your simulation change behaves, declare a campaign rule (a row on the game's new game and
+settings screens) or a choice on an order (today: ordering public buildings) in `mod.json`, with `"format": 4`. The
+loader writes the code for it; your simulation patch adds the rule to the simulation's rules table, written exactly as
+the loader expects, and reads the order's extra value. See
+[Campaign rules and order choices](mod-format.md#campaign-rules-and-order-choices). `patcher/build.mjs` checks the
+rule against your built simulation. Keep these fields in a companion mod that `requires` yours: multiplayer launchers
+that read format 3 refuse a format-4 mod, and your mod then still plays there with every rule at its default.
+
 ## 5. Build and check
 
 From your workspace:

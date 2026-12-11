@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, realpathSync } from 'node:fs';
 import { join, relative, isAbsolute, sep } from 'node:path';
 import { changeGroups } from '../patcher/mods.mjs';
 import { PAGE as PAGE_SCRIPTS, PAGE_BUNDLE } from '../patcher/session.mjs';
+import { declaresPageOptions } from '../patcher/page-options.mjs';
 import { findGame, gameRunning, steamExe, steamPath } from '../patcher/game.mjs';
 import { PIN, frozenPlaces } from '../patcher/frozen.mjs';
 import {
@@ -284,7 +285,7 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
         // (a mod's own texts are cut, as for a description: a mod from anyone's Workshop item could make them huge)
         id: m.id, name: shortText(m.name, 120), version: shortText(m.version, 40), author: m.author ? shortText(m.author, 120) : null,
         description: shortText(m.description, DESCRIPTION_MAX), requires: m.requires || [],
-        builds: m.builds, changes: shortChanges(changeGroups(m)), scripts: m.scripts.length, wording: m.patches.some(p => p.bundle === PAGE_BUNDLE), outside: outside.has(m.id), trusted: !untrusted(settings, [m]).length, trustKey: trustKey(m),
+        builds: m.builds, changes: shortChanges(changeGroups(m)), scripts: m.scripts.length, wording: m.patches.some(p => p.bundle === PAGE_BUNDLE), options: declaresPageOptions(m), outside: outside.has(m.id), trusted: !untrusted(settings, [m]).length, trustKey: trustKey(m),
         fits: !!game && m.builds.includes(game.build), enabled: isEnabled(settings, m), workshop: m.workshop ?? null,
       })),
       // (error texts can quote a mod's or program's own file: cut and cleaned like a description)
@@ -823,7 +824,10 @@ export async function runGui({ dryRun, port, gameDirArg, noWindow }) {
         let started;
         try {
           if (outside.length) {
-            built = buildMods(game, chooseMods(given.mods, settings, game, given.broken).chosen, log);
+            // (a program reads the mods itself and only takes the simulation the loader writes: campaign rules and
+            // order choices are the program's to read, so they are left out of this build)
+            const chosen = chooseMods(given.mods, settings, game, given.broken).chosen.map(m => ({ ...m, campaignRules: [], orderChoices: [] }));
+            built = buildMods(game, chosen, log);
             lastSeen = Date.now(); // the build blocks; polls queued meanwhile are read only after the next timer check
             if (built.error) return reply(built.error);
           }

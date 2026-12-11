@@ -19,7 +19,8 @@
 // Single player only: a patched game diverges from unpatched multiplayer peers. The game must not already be running
 // (the launcher attaches only to a game it starts).
 import { resolve, join } from 'node:path';
-import { buildBundle } from './patch-engine.mjs';
+import { buildBundle, bundlesFor } from './patch-engine.mjs';
+import { checkSimulationRules, SIMULATION_BUNDLE } from './page-options.mjs';
 import { modArgs, argValue, MODS_DIR } from './build.mjs';
 import { loadMods } from './mods.mjs';
 import { findGame, gameRunning, steamExe, originalBundle, unpackedBundles } from './game.mjs';
@@ -73,11 +74,14 @@ async function main() {
         `${onDisk.length > 1 ? 'them' : 'it'} with the loader's frozen game (node launcher/main.mjs), not with this tool`);
     }
     // The original bundles come from the installed game's app.asar, as in the player launcher.
-    for (const bundle of [...new Set(mods.flatMap(m => m.patches.map(p => p.bundle)))].sort()) {
+    for (const bundle of bundlesFor(mods)) {
       const r = buildBundle(originalBundle(game, bundle), mods, { build, bundle });
       if (!r) continue;
       payloads.set(bundle, r.text);
       log(`built ${bundle}: ${r.report.length} edit(s)`);
+    }
+    if (mods.some(m => m.campaignRules?.length)) {
+      try { checkSimulationRules(payloads.get(SIMULATION_BUNDLE) ?? originalBundle(game, SIMULATION_BUNDLE), mods); } catch (e) { fail(e.message); }
     }
     // Page scripts run as they are; like a patch, a script is only for the builds its mod was made for.
     for (const m of mods.filter(x => x.scripts.length && !x.builds.includes(build))) {

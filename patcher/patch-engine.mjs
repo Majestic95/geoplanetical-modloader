@@ -6,6 +6,7 @@
 // of `find`. Mods and patches are loaded and validated by mods.mjs. Edits to the main page's bundle must also be wording
 // changes (patcher/page-text.mjs).
 import { PAGE_BUNDLE, wordingGuard } from './page-text.mjs';
+import { addPageOptions, declaresPageOptions } from './page-options.mjs';
 
 const DEFAULT_NEAR = 2000;
 
@@ -132,8 +133,16 @@ function conflictWith(original, applied, e) {
   return cause;
 }
 
-// Mod-level: applies every loaded mod's patches for `bundle`, in mod order, and prepends the marker.
-// Returns null when no mod touches the bundle.
+// The bundles `mods` change, sorted: those their patches name, and the page's when a mod declares campaign rules or
+// order choices (patcher/page-options.mjs).
+export function bundlesFor(mods) {
+  const names = new Set(mods.flatMap(m => m.patches.map(p => p.bundle)));
+  if (mods.some(declaresPageOptions)) names.add(PAGE_BUNDLE);
+  return [...names].sort();
+}
+
+// Mod-level: applies every loaded mod's patches for `bundle`, in mod order, then (page only) the code the loader writes
+// for the mods' campaign rules and order choices, and prepends the marker. Returns null when no mod touches the bundle.
 export function buildBundle(original, mods, { build, bundle }) {
   let text = original;
   const report = [];
@@ -142,7 +151,8 @@ export function buildBundle(original, mods, { build, bundle }) {
   let guard = null;
   for (const mod of mods) {
     const mine = mod.patches.filter(p => p.bundle === bundle);
-    if (!mine.length) continue;
+    const options = bundle === PAGE_BUNDLE && declaresPageOptions(mod);
+    if (!mine.length && !options) continue;
     if (!mod.builds.includes(build)) {
       throw new Error(`mod ${mod.id} ${mod.version} is made for game build ${mod.builds.join(', ')}, not ${build}: ` +
         'it needs updating for this game version');
@@ -186,8 +196,18 @@ export function buildBundle(original, mods, { build, bundle }) {
         applied.push({ mod: mod.id, patch: p.id, index: k, edit: e });
       });
     }
-    loaded.push({ id: mod.id, version: mod.version, patches: mine.map(p => p.id) });
+    loaded.push({ id: mod.id, version: mod.version, patches: mine.map(p => p.id), ...(options ? { options: true } : {}) });
   }
   if (!loaded.length) return null;
+  // After every guarded edit (the wording guard reads the original's offsets); never when no mod declares options.
+  if (bundle === PAGE_BUNDLE && mods.some(declaresPageOptions)) {
+    const withOptions = mods.filter(declaresPageOptions);
+    const notMade = withOptions.find(m => !m.builds.includes(build));
+    if (notMade) {
+      throw new Error(`mod ${notMade.id} ${notMade.version} is made for game build ${notMade.builds.join(', ')}, not ${build}: ` +
+        'it needs updating for this game version');
+    }
+    text = addPageOptions(text, withOptions);
+  }
   return { text: markerPrelude(build, loaded) + text + HANDLER_POSTLUDE, report, loaded };
 }

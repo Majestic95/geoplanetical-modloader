@@ -3,6 +3,7 @@
 import { createInterface } from 'node:readline/promises';
 import { changeGroups } from '../patcher/mods.mjs';
 import { PAGE_BUNDLE } from '../patcher/page-text.mjs';
+import { declaresPageOptions } from '../patcher/page-options.mjs';
 import { findGame, gameRunning, steamExe, steamPath } from '../patcher/game.mjs';
 import { PIN, frozenPlaces } from '../patcher/frozen.mjs';
 import {
@@ -222,6 +223,7 @@ function screen({ game, live, frozen, places, play }, mods, broken, enabled) {
     }
     if (m.scripts?.length) console.log('        also runs its own script in the game\'s window');
     if (m.patches?.some(p => p.bundle === PAGE_BUNDLE)) console.log('        also changes wording in the game\'s window (English and French)');
+    if (declaresPageOptions(m)) console.log('        adds choices to the game\'s window (campaign settings, or a choice on an order)');
     if (outside.has(m.id)) {
       console.log(game.frozen
         ? wrap('changes the simulation, which this game version runs outside the game window: written into the frozen game ' +

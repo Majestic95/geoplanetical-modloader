@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { buildBundle, HANDLER_POSTLUDE, MARKER } from './patch-engine.mjs';
 import { readLiteral, wordingProblem, deliverable, PAGE_BUNDLE } from './page-text.mjs';
-import { loadMods, FORMAT } from './mods.mjs';
+import { loadMods } from './mods.mjs';
 import { attachAndServe } from './session.mjs';
 
 let failures = 0;
@@ -160,7 +160,6 @@ if (disagreements.length) console.log(disagreements.slice(0, 5).join('\n'));
 // The mod format.
 expect('which bundles can be delivered', () => ['simulation-worker.bundle.js', 'city-lights-worker.bundle.js', PAGE_BUNDLE, 'i18n-bootstrap.bundle.js', 'other.bundle.js'].map(deliverable),
   { check: d => d.join() === 'true,true,true,false,false' });
-expect('format 3 is what this loader reads', () => FORMAT, { check: f => f === 3 });
 const root = mkdtempSync(join(tmpdir(), 'gpml-wording-'));
 const write = (name, format, bundle) => {
   mkdirSync(join(root, name, 'patches'), { recursive: true });

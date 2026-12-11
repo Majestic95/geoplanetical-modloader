@@ -10,7 +10,8 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildBundle } from './patch-engine.mjs';
+import { buildBundle, bundlesFor } from './patch-engine.mjs';
+import { checkSimulationRules, SIMULATION_BUNDLE } from './page-options.mjs';
 import { loadMods } from './mods.mjs';
 import { findGame } from './game.mjs';
 
@@ -38,13 +39,16 @@ export function bundlePath(build, bundle, decompiled = DECOMPILED) {
   return join(decompiled, `app-${build}`, 'renderer', bundle);
 }
 
-// Returns Map(bundle -> { text, report, loaded }) built from the local extraction of `build`.
+// Returns Map(bundle -> { text, report, loaded }) built from the local extraction of `build`. Throws, as the launcher
+// refuses, when a declared campaign rule is not in the simulation as the mods leave it.
 export function buildAll(build, mods, { decompiled = DECOMPILED } = {}) {
   const out = new Map();
-  const bundles = [...new Set(mods.flatMap(m => m.patches.map(p => p.bundle)))].sort();
-  for (const bundle of bundles) {
+  for (const bundle of bundlesFor(mods)) {
     const r = buildBundle(readFileSync(bundlePath(build, bundle, decompiled), 'utf8'), mods, { build, bundle });
     if (r) out.set(bundle, r);
+  }
+  if (mods.some(m => m.campaignRules?.length)) {
+    checkSimulationRules(out.get(SIMULATION_BUNDLE)?.text ?? readFileSync(bundlePath(build, SIMULATION_BUNDLE, decompiled), 'utf8'), mods);
   }
   return out;
 }

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.14.0 (not released yet)
+
+- **Campaign settings and order choices from mods (mod format 4).** A mod can now offer the player choices, declared
+  as data in its `mod.json`; the loader writes the code for them into the game's window, the same for every mod, so a
+  mod still never adds code there.
+  - `campaignRules`: settings the game shows with its own gameplay rules, on the new game screen and in the settings,
+    in English and French (other languages show the English). Chosen before a campaign starts, then fixed; saved with
+    the campaign. The mod that adds the rule to the simulation must be switched on: before the game starts, the loader
+    checks the simulation holds exactly the declared rule and refuses the mods otherwise, since the game could not
+    start a campaign. So a mod with rules plays only in the frozen game.
+  - `orderChoices`: one extra choice on an order on the loader's list; today, ordering public buildings. Its default
+    sends the game's own order; another choice travels in the price request and inside the order itself, so the price
+    shown is the one for that choice and every copy of the simulation applies it. It can be shown only under chosen
+    values of a campaign rule.
+  - Refused with a message naming the mod's `mod.json`: a rule declared twice, a default that is not a choice, text
+    with markup, quotes, braces or line breaks, an order not on the list, and more (see
+    [docs/mod-format.md#campaign-rules-and-order-choices](docs/mod-format.md#campaign-rules-and-order-choices)). Two
+    mods declaring the same rule, or a choice on the same order, are refused naming both.
+  - With no mod using them, the game's window is exactly as before, and existing mods build byte for byte as before.
+  - Multiplayer launchers that read format 3 refuse a format-4 mod and play the others: put these fields in a
+    companion mod that requires yours.
+- The window and the text menu say when a mod adds choices to the game's window.
+
 ## 0.13.0 (2026-12-08)
 
 - **Mods from the Steam Workshop.** The loader also plays mods from the Workshop items your own Steam account is

@@ -21,5 +21,7 @@ Then click "Refresh" in the loader (or open it): the mod appears in its list wit
 - A mod that needs another mod says so in the list; switch both on.
 - The loader checks every change a mod makes to the game's code before the game starts, and never changes
   the game's own files. Some mods also run a script that changes what the game's window shows (the
-  loader's list says which); such a script cannot reach your saves or the game's settings. Changes to the
+  loader's list says which); such a script cannot reach your saves or the game's settings. Some mods
+  add choices to the game's window (campaign settings, a choice on an order): the loader writes those
+  itself from the mod's description of them. Changes to the
   game's code are still code from the mod's author: add mods only from authors you trust.

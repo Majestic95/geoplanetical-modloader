@@ -1,4 +1,4 @@
-# Mod format (formats 1, 2 and 3)
+# Mod format (formats 1 to 4)
 
 A Geoplanetical Mod Loader mod is a folder with a `mod.json` manifest and the files it names:
 
@@ -9,6 +9,9 @@ A Geoplanetical Mod Loader mod is a folder with a `mod.json` manifest and the fi
   [Page scripts](#page-scripts)).
 - **Wording changes** (format 3): patch files that correct the game's own English and French text, in its main-page
   bundle. They can change that text and nothing else (see [Wording changes](#wording-changes)).
+- **Campaign rules and order choices** (format 4): choices for the player, declared as data in `mod.json`: a campaign
+  setting on the game's new game and settings screens, or one extra choice on an order. The loader writes the code
+  for them (see [Campaign rules and order choices](#campaign-rules-and-order-choices)).
 
 Nothing in a mod runs on the player's computer outside the game. The loader is strict: an unknown field, a missing
 field or a malformed value is an error that names the file, and the mod is listed as broken. A typo never silently
@@ -112,10 +115,12 @@ A mod with only a page script (format 2):
 | `version` | yes | Shown to players. Any non-empty text; [semantic versioning](https://semver.org) is recommended. |
 | `description` | yes | Non-empty text. Shown to players under the mod's name in the loader's window (up to 300 characters; control and direction characters shown as spaces): a sentence or two on what the mod does. |
 | `builds` | yes | The Steam build ids of the game this mod is made for, as strings of digits. The loader only applies a mod (its patches and its page scripts) to a game whose build is listed: its frozen game's build, or the live Steam game's (see below). |
-| `patches` | yes, unless the mod has `scripts` | Non-empty list of patch file paths, relative to the mod folder. Applied in this order. A format-2 mod with `scripts` may leave it out. |
+| `patches` | yes, unless the mod has `scripts`, `campaignRules` or `orderChoices` | Non-empty list of patch file paths, relative to the mod folder. Applied in this order. A format-2 mod with `scripts`, or a format-4 mod with `campaignRules` or `orderChoices`, may leave it out. |
 | `scripts` | no (format 2) | Non-empty list of at most 20 page script paths, relative to the mod folder, each listed once: `.js` files run in the game's window, in this order. A path is made of letters, digits, `_`, `.` and `-`, with `/` between folders, and each folder and file name starts with a letter, digit or `_` (`page/labels.js`). See [Page scripts](#page-scripts). A mod that uses it declares `"format": 2`. |
 | `author` | no | Shown to players beside the mod's name. |
-| `format` | no | The mod format the mod is written for: 1, 2 or 3. Defaults to 1; a mod with `scripts` must say at least 2, and a mod with a patch to `app.bundle.js` must say 3. See [Format versions](#format-versions). |
+| `format` | no | The mod format the mod is written for: 1, 2, 3 or 4. Defaults to 1; a mod with `scripts` must say at least 2, a mod with a patch to `app.bundle.js` at least 3, and a mod with `campaignRules` or `orderChoices` 4. See [Format versions](#format-versions). |
+| `campaignRules` | no (format 4) | Campaign settings the mod adds to the game's new game and settings screens. See [Campaign rules and order choices](#campaign-rules-and-order-choices). |
+| `orderChoices` | no (format 4) | One extra choice on an order of the game. See [Campaign rules and order choices](#campaign-rules-and-order-choices). |
 | `requires` | no | Ids (text) of mods that must be loaded with this one. They load before it. |
 | `changes` | no | The changelog the launcher shows. Each entry is a sentence, or `{ "group": "Heading", "items": [sentences] }`. |
 
@@ -237,6 +242,129 @@ this, the launcher reports a failure and asks the player to close the game.
 **Saves and multiplayer.** A wording change touches no simulation code and nothing in a save. It is single-player like
 any other patch. A multiplayer launcher that reads format 2 lists a format-3 mod as needing a newer launcher, so keep
 wording in a mod of its own (with `requires`, if it depends on another) instead of raising your whole mod to format 3.
+
+## Campaign rules and order choices
+
+Format 4. A mod cannot add code to the game's main page (it runs beside the functions that write and delete saves), so
+a choice for the player is declared as data in `mod.json`, and the loader writes the code for it, the same for every
+mod. A mod that only declares these needs no patches:
+
+```json
+{
+  "id": "my-mod-settings",
+  "name": "My Mod: settings",
+  "version": "1.0.0",
+  "description": "Adds My Mod's building pace setting and a Normal/Fast choice when ordering public buildings.",
+  "format": 4,
+  "builds": ["27215608"],
+  "requires": ["my-mod"],
+  "campaignRules": [
+    {
+      "id": "mymodBuildPace",
+      "choices": ["original", "standard", "rapid"],
+      "default": "standard",
+      "fixedAtStart": true,
+      "name": { "en": "Building pace", "fr": "Rythme de construction" },
+      "description": { "en": "How fast public buildings can go up.", "fr": "La vitesse des chantiers publics." },
+      "choiceNames": {
+        "original": { "en": "Original", "fr": "Original" },
+        "standard": { "en": "Standard", "fr": "Standard" },
+        "rapid": { "en": "Rapid", "fr": "Rapide" }
+      }
+    }
+  ],
+  "orderChoices": [
+    {
+      "order": "publicFacilities",
+      "option": "mymodPace",
+      "choices": ["normal", "fast"],
+      "default": "normal",
+      "name": { "en": "Pace", "fr": "Rythme" },
+      "choiceNames": { "normal": { "en": "Normal", "fr": "Normal" }, "fast": { "en": "Fast", "fr": "Rapide" } },
+      "onlyWhen": { "rule": "mymodBuildPace", "is": ["standard", "rapid"] }
+    }
+  ]
+}
+```
+
+`campaignRules` lists 1 to 8 rules; `orderChoices` lists 1 or more choices, at most one per order.
+
+**A campaign rule** joins the game's own gameplay rules: a row on the new game screen (setup) and in the settings,
+drawn by the game like its own, chosen before a campaign starts, then fixed for that campaign. The game remembers the
+player's last choice for the next new game and passes the rule to the simulation when the campaign starts; the
+simulation saves it with the campaign.
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | yes | The rule's id: a letter `a`-`z`, then 2 to 47 letters and digits (`mymodBuildPace`). Start it with a prefix of your mod's own, so no other mod and no later game version uses it; two mods switched on together that declare the same id are refused, and so is a name the game's window already uses anywhere in its code (its own rules and the player's own settings, such as `quality`, live beside these). |
+| `choices` | yes | 2 to 8 values, each a letter `a`-`z` then up to 31 letters, digits, `_` or `-`, each listed once, and not `name` or `desc` (the rule's own text uses those). |
+| `default` | yes | One of `choices`: what a campaign gets when nobody chose, or when it was saved before your mod added the rule. |
+| `fixedAtStart` | yes | `true`. Only rules chosen before the start and fixed after it are supported. |
+| `name`, `description` | yes | `{ "en": ..., "fr": ... }`: the row's name (at most 80 characters) and the text the game shows with it (at most 600). |
+| `choiceNames` | yes | For each value in `choices`, `{ "en": ..., "fr": ... }` (at most 40 characters). |
+
+An id, a value or an option may not be a name that every JavaScript object already has, such as `constructor` or
+`toString`.
+
+**The simulation must already have the rule.** The game's simulation refuses to start a campaign with a rule it does
+not know, so the rule must also be added to the simulation's rules table by a patch, in this mod or one it requires.
+Before the game starts, the loader looks for the rule in the simulation as the mods leave it and refuses the mods,
+naming yours, unless it finds exactly this entry (here for the example above):
+
+```
+mymodBuildPace:Object.freeze({type:"choice",values:Object.freeze(["original","standard","rapid"]),defaultValue:"standard",startOnly:!0})
+```
+
+So a mod with rules plays only in the frozen game (the loader cannot change the simulation of the Steam game). Your
+simulation patch reads the rule from the campaign's rules (`rules.mymodBuildPace` on the game's state in build 27215608).
+
+**An order choice** adds one control (the game's own segmented buttons, with your `name` above it) to an order the loader
+knows how to change. The loader's list, today: `publicFacilities`, the panel for ordering public buildings (schools,
+hospitals, ...). The panel asks the simulation for a new price whenever the player changes the choice.
+
+- The `default` sends nothing: the quote and the order are exactly the game's own.
+- Any other value is sent twice, as the game sends its own: in the price request, as the option named by `option`
+  (`{ ..., "mymodPace": "fast" }`), and in the order itself, as its one extra argument after the game's own
+  (`startPublicFacilityProgram(facilityId, units, provinceKeys, orderKey, "fast")`). The order sends the value the price
+  shown was asked with. Your simulation patch reads both; for anything else it should act as the game does. The loader checks that the
+  simulation has a declared rule, but not that it reads an order's option: if the patch that reads it is missing, the
+  control shows and changes nothing.
+- One choice per order, among all mods switched on: two mods with a choice on the same order are refused, naming both. The loader does not tie a rule or a choice to the mod whose simulation patch acts on it: keep your
+  companion's ids and option under your own prefix.
+- The panel reads the campaign's rules from the simulation when it opens, for `onlyWhen`; until then, or if they cannot
+  be read, the control is hidden. Hidden, the order is the game's own.
+
+| Field | Required | Meaning |
+|---|---|---|
+| `order` | yes | The order, from the loader's list: `publicFacilities`. |
+| `option` | yes | The name of the option in the price request: a letter `a`-`z` then 1 to 31 letters and digits, and not a name the game's own request uses (`quoteOnly`, `facilityId`, `units`, `provinceKeys`, `countryKey`, `time`). |
+| `choices` | yes | As for a rule: 2 to 8 values, each listed once. |
+| `default` | yes | One of `choices`: the choice that sends the game's own order. |
+| `name` | yes | `{ "en": ..., "fr": ... }`: the heading above the control (at most 80 characters). |
+| `choiceNames` | yes | As for a rule. |
+| `onlyWhen` | no | `{ "rule": <id>, "is": [values] }`: show the control only in campaigns where the campaign rule `rule`, declared by a mod switched on, has one of the values in `is` (a non-empty list of that rule's values, each once). |
+
+Fields not in these tables are refused, like everywhere in the format.
+
+**Text.** English and French are required; the game's other languages show the English. The loader adds the text to
+the game's own English and French tables, under keys it makes from your ids (`settings.gameplay.<id>.name`, `.desc`
+and `.<value>`; for an order choice, `gpml.order.<order>.<option>` and `.<value>`). The rules for
+[wording changes](#wording-changes) apply to every text, and also: no `{` or `}`, no control, invisible or direction characters and no line
+breaks. A key the game already has is refused, so a mod never replaces the game's own text this way.
+
+**Saves.** The simulation saves the rule with the campaign. A campaign saved before your mod added the rule gets its
+`default` when loaded. A campaign saved with it loads without your mod: the game drops a rule it does not know. The
+game also keeps the player's last choice in its own settings; without your mod that entry is never read.
+
+**Multiplayer.** In multiplayer every copy of the simulation must apply the same rules: the host's campaign carries
+them to the other players, so every player must play the mod that adds the rule to the simulation. An order choice
+travels inside the game's own command, so every copy applies it with the order. A multiplayer launcher that reads
+format 3 or lower lists a format-4 mod as needing a newer launcher and plays the other mods. So put these fields in a
+mod of their own (a companion with `requires` naming your mod, as in the example) instead of raising your whole mod to
+format 4: multiplayer players then still get your mod, with every rule at its default.
+
+**When it fails.** Each place in the game's code that the loader changes must be found exactly once. On a game
+version where one is not, the mods with these fields are refused with a message saying so, and nothing is started.
 
 ## Page scripts
 
@@ -386,7 +514,7 @@ scripts that change the same element of the page are for their authors to sort o
 
 ## Format versions
 
-The loader reads formats 1, 2 and 3. The format number rises only when a change would be misread by an older loader (a
+The loader reads formats 1 to 4. The format number rises only when a change would be misread by an older loader (a
 new field, or a field whose meaning changes). A mod that uses only format-1 fields does not need a `format` field.
 
 - **Format 1** (loader 0.3.0): patches, with `format`, `author` and `requires`.
@@ -394,6 +522,9 @@ new field, or a field whose meaning changes). A mod that uses only format-1 fiel
   declares `"format": 2`.
 - **Format 3** (loader 0.7.0): adds [wording changes](#wording-changes), patches to `app.bundle.js`. A mod that has one
   declares `"format": 3`. Older loaders accepted such a patch and then silently did not deliver it.
+- **Format 4** (loader 0.14.0): adds [campaign rules and order choices](#campaign-rules-and-order-choices)
+  (`campaignRules`, `orderChoices`), and lets a mod with either leave out `patches`. A mod that uses them declares
+  `"format": 4`.
 
 A mod that declares a format higher than the loader reads is listed as needing a newer loader: loader 0.3.0 lists a
 format-2 mod that way. It is never half-loaded, and the format is checked before any other field. Loaders older than
