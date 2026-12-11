@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.0 (not released yet)
+## 0.14.0 (2026-12-10)
 
 - **Campaign settings and order choices from mods (mod format 4).** A mod can now offer the player choices, declared
   as data in its `mod.json`; the loader writes the code for them into the game's window, the same for every mod, so a
