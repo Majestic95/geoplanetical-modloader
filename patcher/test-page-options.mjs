@@ -1,6 +1,6 @@
 // Checks for campaign rules and order choices (mod format 4, patcher/page-options.mjs): what mod.json may declare and
 // what is refused (each message naming the file), the code the loader writes into a page shaped like the game's (game
-// build 27215608), how the order panel behaves with it, run in a sandbox with the game's functions stubbed, and the
+// build 27483098), how the order panel behaves with it, run in a sandbox with the game's functions stubbed, and the
 // check against the simulation's rules table.
 // Usage: node patcher/test-page-options.mjs
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -97,14 +97,15 @@ await expect('a broken declaration lists the mod as broken, naming the file', ()
 }, { check: r => !r.mods.length && r.broken.length === 1 && NAMES_FILE.test(r.broken[0].error) && r.broken[0].id === 'settings' });
 rmSync(root, { recursive: true, force: true });
 
-// ---- A page shaped like the game's (27215608): the same code at each place the loader changes ---------------------
+// ---- A page shaped like the game's (27483098): the same code at each place the loader changes ---------------------
 const PAGE = [
   'var XMe={"menu.new":"Nouvelle partie"},tPe={"menu.new":"New game"};var E0={fr:XMe,en:tPe};',
   'var LANG="en";function o(k){let t=E0[LANG];return t&&k in t?t[k]:k in tPe?tPe[k]:k}',
   'var GUe=Object.freeze(["off","rare","normal","frequent"]),wf=Object.freeze({aiNuclearFirstUse:Object.freeze({type:"boolean",defaultValue:!1}),',
   'naturalDisasters:Object.freeze({type:"choice",values:GUe,defaultValue:"normal"}),worldBellicosity:Object.freeze({type:"choice",',
   'values:Object.freeze(["calm","normal","tense"]),defaultValue:"normal",startOnly:!0})}),j2e=Object.freeze(Object.keys(wf));',
-  'var G2e=Object.freeze([Object.freeze({ruleId:"aiWarDeclarations",stem:"aiWars"}),Object.freeze({ruleId:"worldBellicosity",stem:"bellicosity"})]);',
+  'var G2e=Object.freeze([Object.freeze({ruleId:"aiWarDeclarations",stem:"aiWars"}),Object.freeze({ruleId:"worldBellicosity",stem:"bellicosity"}),',
+  'Object.freeze({ruleId:"aiChemicalUse",stem:"aiChemical",summarizeWhenEnabled:!0})]);',
   'var ZB=e=>[e.facilityId,e.units,e.scope,[...e.selected].sort().join(",")].join("|");',
   'function QB(e,t){e.innerHTML=t}class Oe{}',
   'Object.assign(Oe.prototype,{mountPublicFacilityDoor(e,t){},async _pfpRefresh(e=!0){let t=this._pfp,a=this.sim;',
@@ -165,7 +166,8 @@ const quotes = calls => calls.filter(c => c.params?.quoteOnly).map(c => c.params
 
 await expect('rules: the table and the list hold the new rule, as the game writes its own', () => run(built).ctx,
   { check: c => c.wf.testPace?.defaultValue === 'standard' && Object.isFrozen(c.wf.testPace) && c.wf.testPace.startOnly === true &&
-    c.j2e.at(-1) === 'testPace' && c.G2e.at(-1).ruleId === 'testPace' && c.G2e.at(-1).stem === 'testPace' && c.G2e.length === 3 });
+    c.j2e.at(-1) === 'testPace' && c.G2e.at(-1).ruleId === 'testPace' && c.G2e.at(-1).stem === 'testPace' && c.G2e.length === 4 &&
+    !('summarizeWhenEnabled' in c.G2e.at(-1)) });
 await expect('rules: the names in English and in French; another language shows the English', () => {
   const en = run(built).ctx.o, fr = run(built, { lang: 'fr' }).ctx.o, de = run(built, { lang: 'de' }).ctx.o;
   return [en('settings.gameplay.testPace.name'), fr('settings.gameplay.testPace.rapid'), de('settings.gameplay.testPace.desc'), en('menu.new')];
@@ -266,6 +268,13 @@ await expect('a choice depending on a value the rule does not have is refused', 
   { throws: /being "fast", which is not one of that rule's choices/ });
 await expect('a page of another shape is refused, never half-changed', () => buildBundle(PAGE.replace('"startPublicFacilityProgram"', '"startPublicFacilityProgram2"'), [decl()], { build: '1', bundle: PAGE_BUNDLE }),
   { throws: /not in the shape this loader knows.*\(the public buildings order: not found\)/ });
+await expect('a rules list entry with a field this loader does not know is refused', () => buildBundle(PAGE.replace('summarizeWhenEnabled:!0', 'hidden:!0'), [decl()], { build: '1', bundle: PAGE_BUNDLE }),
+  { throws: /not in the shape this loader knows.*\(the campaign rules list\)/ });
+await expect('a page holding a map as one very long word builds without a long search', () => {
+  const started = Date.now();
+  buildBundle(`var sea="${'A'.repeat(150_000)}";${PAGE}`, [decl()], { build: '1', bundle: PAGE_BUNDLE });
+  return Date.now() - started;
+}, { check: ms => ms < 5000 });
 await expect('a text key the game already has is refused', () => buildBundle(PAGE.replace('"menu.new":"New game"', '"menu.new":"New game","gpml.order.publicFacilities.pace":"x"'), [decl()], { build: '1', bundle: PAGE_BUNDLE }),
   { throws: /already has a text entry "gpml.order.publicFacilities.pace"/ });
 await expect('a rule id the game names anywhere (a setting of its own) is refused', () => buildBundle(PAGE.replace('function QB(', 'var Ft={testPace:6};function QB('), [decl()], { build: '1', bundle: PAGE_BUNDLE }),

@@ -244,9 +244,11 @@ function addRules(text, rules) {
     }
   }
   text = insert(text, table.at, [...rules.values()].map(({ rule }) => `,${ruleEntry(rule)}`).join(''));
-  // The display list: Object.freeze([Object.freeze({ruleId:"...",stem:"..."}),...]), read strictly up to its end.
+  // The display list: Object.freeze([Object.freeze({ruleId:"...",stem:"..."}),...]), read strictly up to its end. In
+  // game 1.2.7 a yes/no rule may also carry summarizeWhenEnabled (named under the setup screen's settings title while
+  // it is on). A mod's rule never does: its value is always a name, which would read as on.
   const head = once(text, /(?<![\w$.])[\w$]+=Object\.freeze\(\[(?=Object\.freeze\(\{ruleId:")/g, 'the campaign rules list');
-  const entry = /Object\.freeze\(\{ruleId:"([A-Za-z0-9]+)",stem:"([A-Za-z0-9]+)"\}\)/y;
+  const entry = /Object\.freeze\(\{ruleId:"([A-Za-z0-9]+)",stem:"([A-Za-z0-9]+)"(?:,summarizeWhenEnabled:!0)?\}\)/y;
   const stems = new Set();
   let at = head.index + head[0].length;
   for (;;) {
@@ -280,7 +282,9 @@ function addTexts(text, rules, choices) {
 
 // The public buildings order panel. Names are the game's minified ones, read from the code around each place.
 function addPublicFacilitiesChoice(text, choice) {
-  const quote = once(text, /([\w$]+)\(([\w$]+),([\w$]+)\.PUBLIC_FACILITY_PLANNER,\{quoteOnly:!0,facilityId:([\w$]+)\.facilityId,units:\4\.units,/g, 'the public buildings quote');
+  // (a pattern that starts with a name needs the (?<!...) before it: the page holds a map as one word of over a million
+  // characters, and without it the search tries again from each of them)
+  const quote = once(text, /(?<![\w$.])([\w$]+)\(([\w$]+),([\w$]+)\.PUBLIC_FACILITY_PLANNER,\{quoteOnly:!0,facilityId:([\w$]+)\.facilityId,units:\4\.units,/g, 'the public buildings quote');
   const [, query, , views, state] = quote;
   const launch = once(text, /\$\{([\w$]+)\(([\w$]+)\.busy\?"loading\.status":"facilities\.launch"\)\}<\/button>`\),\2\.busy&&([\w$]+)\.querySelectorAll\("button,input"\)/g, 'the public buildings order button');
   const [, say, panelState, panel] = launch;

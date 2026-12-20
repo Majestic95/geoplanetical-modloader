@@ -178,6 +178,36 @@ try {
     return (await listFiles(join(d, 'saves'))).join(',');
   }, r => r === 'A.gsav,C.gsav,sub/B.gsav');
 
+  await expect('saves: the older autosaves beside the Steam saves come too; on one name in both, the one in saves', async () => {
+    const steam = join(root, 'steam-userdata'), d = join(root, 'game-data-5');
+    mkdirSync(join(steam, 'saves'), { recursive: true }); mkdirSync(join(steam, 'autosaves-local'));
+    writeFileSync(join(steam, 'saves', 'autosave-2.gsav'), 'newest'); writeFileSync(join(steam, 'autosaves-local', 'Autosave-2.gsav'), 'stale');
+    writeFileSync(join(steam, 'autosaves-local', 'autosave-1.gsav'), 'older');
+    const before = await tree(steam), r = await copySavesOnce(d, { source: join(steam, 'saves') });
+    return [r.files, r.bytes, (await listFiles(join(d, 'saves'))).join(','), readFileSync(join(d, 'saves', 'autosave-2.gsav'), 'utf8'), await tree(steam) === before];
+  }, r => r[0] === 2 && r[1] === 11 && r[2] === 'autosave-1.gsav,autosave-2.gsav' && r[3] === 'newest' && r[4] === true);
+  await expect('saves: older autosaves alone (no saves folder) are copied', async () => {
+    const steam = join(root, 'steam-userdata-2'), d = join(root, 'game-data-6');
+    mkdirSync(join(steam, 'autosaves-local'), { recursive: true }); writeFileSync(join(steam, 'autosaves-local', 'a.gsav'), 'a');
+    await copySavesOnce(d, { source: join(steam, 'saves') });
+    return (await listFiles(join(d, 'saves'))).join(',');
+  }, r => r === 'a.gsav');
+  await expect('saves: beside them, only save files are taken; one named like a folder in the saves does not stop the copy', async () => {
+    const steam = join(root, 'steam-userdata-3'), d = join(root, 'game-data-7');
+    mkdirSync(join(steam, 'saves', 'slot.gsav'), { recursive: true }); writeFileSync(join(steam, 'saves', 'slot.gsav', 'kept.gsav'), 'k');
+    mkdirSync(join(steam, 'autosaves-local', 'deeper'), { recursive: true });
+    for (const n of ['slot.gsav', 'b.gsav', 'notes.txt', 'deeper/c.gsav']) writeFileSync(join(steam, 'autosaves-local', n), 'x');
+    await copySavesOnce(d, { source: join(steam, 'saves') });
+    return (await listFiles(join(d, 'saves'))).join(',');
+  }, r => r === 'b.gsav,slot.gsav/kept.gsav');
+  await expect('saves: an older autosaves folder that is a link is left out', async () => {
+    const steam = join(root, 'steam-userdata-4'), d = join(root, 'game-data-8');
+    mkdirSync(join(steam, 'saves'), { recursive: true }); writeFileSync(join(steam, 'saves', 'a.gsav'), 'a');
+    symlinkSync(join(root, 'steam-userdata', 'autosaves-local'), join(steam, 'autosaves-local'), 'junction');
+    await copySavesOnce(d, { source: join(steam, 'saves') });
+    return (await listFiles(join(d, 'saves'))).join(',');
+  }, r => r === 'a.gsav');
+
   // Steam's console log.
   const logFile = join(root, 'console_log.txt');
   writeFileSync(logFile, `[t] Depot download complete : "C:\\x" (manifest ${PIN.manifest})\n`);

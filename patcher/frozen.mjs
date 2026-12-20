@@ -27,26 +27,26 @@ import { APP_ID } from './game.mjs';
 
 // The build this loader release plays. Moving it is a release decision: mods add the new build to `builds`.
 export const PIN = Object.freeze({
-  build: '27215608',
-  version: '1.2.3',
+  build: '27483098',
+  version: '1.2.7',
   depot: '940231',
-  manifest: '4704045698912176226',
+  manifest: '3312786715953073488',
   // resources\app.asar: its size, the SHA-256 of its JSON index (the bytes after the 16-byte header, as long as its
   // offset 12 says), and the SHA-256 of the whole file
-  asarSize: 3913121148,
-  asarIndexSha256: '20d244d7e5e49c9cb4f0e28ee1dc58548e69ad56aaea21d78fe3672b3b6e847f',
-  asarSha256: '6e5be540389cc4da427a6d145e03bc8400d4bd56a28369617ec2f6c9c97eac1a',
-  // every file outside resources\app.asar (121 files, resources\app.asar.unpacked included): their total size, and
+  asarSize: 3939364087,
+  asarIndexSha256: '0c9b69a5068869543e26428ebe2ef74d0cf70d49c379621c7bfd3b7860edc85b',
+  asarSha256: '5ad63e073f697e5de8a2471f3baeccc4ecba6e1f89a87a7e3205ad64c18707c6',
+  // every file outside resources\app.asar (124 files, resources\app.asar.unpacked included): their total size, and
   // folderSha256
-  folderBytes: 505989367,
-  folderSha256: '52aff6838e972cdab62e85cd0770cc756b1f0f19bb835a56b071dc846b83bccf',
+  folderBytes: 506578820,
+  folderSha256: 'b9f9a1106aa76284c4d54d8ad1cf7c0336b08648b2819723fbc62d5a84102b5e',
 });
 
 export const GAME_EXE = 'Geoplanetical.exe';
 const ASAR = join('resources', 'app.asar');
 // (an archive index larger than this is not a game's: refused before the read, as a picked folder could name any size)
 const MAX_INDEX = 64 * 1024 * 1024;
-// (the pinned build has 121 files and a few dozen folders outside the archive; a folder with far more is not a game's)
+// (the pinned build has 124 files and a few dozen folders outside the archive; a folder with far more is not a game's)
 export const MAX_ENTRIES = 5000;
 // Chromium may write a debug.log beside the exe; it is not part of the build.
 const SKIP = new Set(['resources/app.asar', 'debug.log']);
@@ -65,6 +65,8 @@ export function frozenPlaces(root = FROZEN_ROOT) {
 }
 // The saves of the Steam game (the game's userData is %APPDATA%\Geoplanetical; saves in its saves folder).
 export const STEAM_SAVES = process.env.APPDATA ? join(process.env.APPDATA, 'Geoplanetical', 'saves') : null;
+// Beside its saves folder, where game 1.2.7 keeps a campaign's older autosaves (Steam Cloud syncs only saves).
+const OLDER_AUTOSAVES = 'autosaves-local';
 
 // A file error for the player's eyes: the system's code (ENOENT, EACCES, ...). Its own message names the full path,
 // and with it the Windows user name.
@@ -216,31 +218,52 @@ export function startFrozen({ dir, dataDir, port, onError }) {
   return args;
 }
 
+// The older autosaves beside the saves folder `source`: { dir, names }, the .gsav files right in their folder (the game
+// reads no deeper). None when there is no such folder or it is a link; a folder that cannot be read throws.
+async function olderAutosaves(source) {
+  const dir = join(source, '..', OLDER_AUTOSAVES);
+  try {
+    if (!lstatSync(dir).isDirectory()) return { dir, names: [] };
+  } catch (e) {
+    if (e.code === 'ENOENT') return { dir, names: [] };
+    throw e;
+  }
+  return { dir, names: (await readdir(dir, { withFileTypes: true })).filter(e => e.isFile() && e.name.endsWith('.gsav')).map(e => e.name) };
+}
+
 // Before the first start of the frozen copy: copies the Steam game's saves into its own saves folder, once. Nothing
 // happens when that folder exists (the copy was made before, or the player has played it). The Steam saves are only
 // read; nothing is overwritten (the copy goes to saves.partial, renamed to saves when complete); Steam's
-// steam_autocloud.vdf marker and any link are left out. No Steam saves: an empty saves folder is made, so the copy
-// still happens only once. Resolves { already } or { files, bytes }; throws (with the system's code) on failure,
-// leaving no saves folder, so the next start tries again.
+// steam_autocloud.vdf marker and any link are left out. The Steam game's older autosaves (olderAutosaves)
+// go into the same saves folder, except one whose name is in both: the game then uses the one in saves. It lists both
+// folders, and moves older autosaves to its own OLDER_AUTOSAVES when it next autosaves. No Steam
+// saves: an empty saves folder is made, so the copy still happens only once. Resolves { already } or { files, bytes };
+// throws (with the system's code) on failure, leaving no saves folder, so the next start tries again.
 export async function copySavesOnce(dataDir, { source = STEAM_SAVES, onBytes = () => {} } = {}) {
   const dest = join(dataDir, 'saves'), partial = join(dataDir, 'saves.partial');
   if (existsSync(dest)) return { already: true };
   await mkdir(dataDir, { recursive: true });
   await rm(partial, { recursive: true, force: true });
   await mkdir(partial);
-  let files = [];
-  if (source && existsSync(source)) {
-    files = (await listFiles(source, { skipLinks: true, max: 200000 })).filter(f => f.toLowerCase() !== 'steam_autocloud.vdf');
+  const files = [];
+  if (source) {
+    const saves = existsSync(source) ? (await listFiles(source, { skipLinks: true, max: 200000 })).filter(f => f.toLowerCase() !== 'steam_autocloud.vdf') : [];
+    for (const f of saves) files.push({ from: join(source, ...f.split('/')), to: join(partial, ...f.split('/')) });
+    // (Windows names ignore case; a folder in saves takes its name too)
+    const taken = new Set(saves.map(f => f.split('/')[0].toLowerCase()));
+    const older = await olderAutosaves(source);
+    for (const name of older.names) if (!taken.has(name.toLowerCase())) files.push({ from: join(older.dir, name), to: join(partial, name) });
+  }
+  if (files.length) {
     let total = 0;
-    for (const f of files) total += (await stat(join(source, ...f.split('/')))).size;
+    for (const { from } of files) total += (await stat(from)).size;
     const free = await freeBytes(dataDir);
     if (free !== null && free < total + 256 * 1024 * 1024) throw coded('not enough free space for the saves', 'ENOSPC');
   }
   let bytes = 0;
-  for (const f of files) {
-    const to = join(partial, ...f.split('/'));
+  for (const { from, to } of files) {
     await mkdir(join(to, '..'), { recursive: true });
-    await copyFile(join(source, ...f.split('/')), to, constants.COPYFILE_EXCL);
+    await copyFile(from, to, constants.COPYFILE_EXCL);
     const n = (await stat(to)).size;
     bytes += n; onBytes(n);
   }

@@ -49,8 +49,9 @@ The included `README.txt` covers saves, updates and what to do when something go
 - **Game updates:** a Steam update does not stop the mods: the frozen game stays on its version. Each mod states the
   game builds it was made for; when a loader release moves to a newer game version, the mods follow, and the loader
   replaces its copy once you get the new one. Games saved in the older version may not work in the new one (loader
-  0.12.0, game 1.2.3: 1.2.0 saves get the game's own "may not be compatible" warning, and saves from 1.1.5 or earlier
-  are not supported); keep playing them with your current loader until you are ready to leave them, then update.
+  0.15.0, game 1.2.7: saves from 1.2.0 to 1.2.6 get the game's own warning that they might be incompatible, and saves
+  from 1.1.5 or earlier are not supported); keep playing them with your current loader until you are ready to leave
+  them, then update.
 - The executable is not code-signed, so Windows asks for confirmation the first time.
 
 ## For mod authors

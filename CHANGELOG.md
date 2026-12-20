@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.15.0 (not released yet)
+
+- **The frozen game moves to game 1.2.7 (build `27483098`).** It replaces 1.2.3 (`27215608`): the window shows the
+  copy as an older version until the new one is in place, by the same three ways as before (copy from the Steam game
+  while it is that build, download it with Steam, or copy a folder); the new copy replaces the old once it checks. It
+  is still about 4.1 GB, with the same free space needed. Saves: for games saved in 1.2.0 to 1.2.6 the game shows its own
+  warning that they might be incompatible (as in the Steam game after its update) and may not load or play correctly;
+  a game saved with mods also needs those mods ported to 1.2.7. Saves from 1.1.5 or earlier are not supported, and
+  1.2.7 saves are for 1.2.7 only; the loader leaves the saves folder as it is.
+  Mods and programs need porting to the new build (their `builds`).
+- **Campaign rules and order choices (format 4) work on game 1.2.7.** Its list of campaign rules has a new field the
+  loader refused, and its window code now holds a map so large that adding an order choice never finished.
+- When your Steam saves are copied into the frozen game (once, before it is first played), the older autosaves are
+  copied too: game 1.2.7 keeps them in a folder of their own (`autosaves-local`), beside its saves. A frozen game that
+  already has its saves stays as it is.
+- No change to the mod format.
+
 ## 0.14.0 (2026-12-10)
 
 - **Campaign settings and order choices from mods (mod format 4).** A mod can now offer the player choices, declared

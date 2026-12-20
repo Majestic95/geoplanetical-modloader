@@ -127,12 +127,13 @@ A mod with only a page script (format 2):
 Which build: each loader release plays one **frozen** build of the game from the player's own copy of it, kept outside
 the Steam library so that Steam updates do not change it (loaders 0.6.0 and 0.7.0: build `26403824`, game 1.0.8;
 loader 0.8.0: build `26519199`, game 1.1.0; loaders 0.9.0 and 0.10.0: build `26734764`, game 1.1.5; loader 0.11.0:
-build `27016717`, game 1.2.0; loader 0.12.0: build `27215608`, game 1.2.3). The loader shows it in its window. Make
-your mod for that build and list it in `builds`. The player can also choose the live Steam game, whose build is in
-`steamapps/appmanifest_940230.acf` (`"buildid"`); a mod plays on it only when that build is listed too. A Steam update
-therefore no longer stops a mod: the mod is ported (see [authoring.md](authoring.md#when-the-game-updates)) when a
-loader release moves its frozen build, and that build is added to `builds`. List more than one build only when every
-edit and every page script has been checked against each of them.
+build `27016717`, game 1.2.0; loaders 0.12.0 to 0.14.0: build `27215608`, game 1.2.3; loader 0.15.0: build
+`27483098`, game 1.2.7). The loader shows it in its window. Make your mod for that build and list it in `builds`.
+The player can also choose the live Steam game, whose build is in `steamapps/appmanifest_940230.acf` (`"buildid"`); a
+mod plays on it only when that build is listed too. A Steam update therefore no longer stops a
+mod: the mod is ported (see [authoring.md](authoring.md#when-the-game-updates)) when a loader release moves its frozen
+build, and that build is added to `builds`. List more than one build only when every edit and every page script has
+been checked against each of them.
 
 ## Patch files
 
@@ -256,7 +257,7 @@ mod. A mod that only declares these needs no patches:
   "version": "1.0.0",
   "description": "Adds My Mod's building pace setting and a Normal/Fast choice when ordering public buildings.",
   "format": 4,
-  "builds": ["27215608"],
+  "builds": ["27483098"],
   "requires": ["my-mod"],
   "campaignRules": [
     {
@@ -316,7 +317,7 @@ mymodBuildPace:Object.freeze({type:"choice",values:Object.freeze(["original","st
 ```
 
 So a mod with rules plays only in the frozen game (the loader cannot change the simulation of the Steam game). Your
-simulation patch reads the rule from the campaign's rules (`rules.mymodBuildPace` on the game's state in build 27215608).
+simulation patch reads the rule from the campaign's rules (`rules.mymodBuildPace` on the game's state in build 27483098).
 
 **An order choice** adds one control (the game's own segmented buttons, with your `name` above it) to an order the loader
 knows how to change. The loader's list, today: `publicFacilities`, the panel for ordering public buildings (schools,

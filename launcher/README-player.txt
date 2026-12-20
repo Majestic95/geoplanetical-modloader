@@ -112,15 +112,17 @@ SAVES
 - The frozen game keeps its own saves, apart from your Steam game's. The first time you play it, your
   Steam saves are copied into it; after that the two save lists are separate. Steam Cloud does NOT back
   up the frozen game's saves: "Settings", "Open its saves" shows where they are
-  (%LOCALAPPDATA%\GeoplaneticalModLauncher\game-data\saves), if you want to back them up yourself.
+  (%LOCALAPPDATA%\GeoplaneticalModLauncher\game-data\saves), if you want to back them up yourself. The
+  game keeps a campaign's older autosaves in the autosaves-local folder beside it.
 - When a loader release moves the frozen game to a new game version, the loader no longer starts the old
   version, and games saved in it may not work in the new one: they stay in the save list but may not load,
-  or may not play correctly (the same goes for older Steam saves copied in the first time). Loader 0.12.0
-  moves to game 1.2.3: games saved in 1.2.0 show the game's own warning that they may not be
-  compatible, and saves from game 1.1.5 or earlier are not supported there. Keep playing those games
+  or may not play correctly (the same goes for older Steam saves copied in the first time). Loader 0.15.0
+  moves to game 1.2.7: games saved in 1.2.0 to 1.2.6 show the game's own warning that they might be
+  incompatible, and saves from game 1.1.5 or earlier are not supported there. Keep playing those games
   with your current loader until you are ready to leave them, then update.
-- Steam Cloud syncs your Steam game's saves. When you try a new mod, start a new game and save it under
-  a new name so you do not overwrite a campaign you care about.
+- Steam Cloud syncs your Steam game's saves (in game 1.2.7: your own saves, and the latest autosave of
+  each campaign). When you try a new mod, start a new game and save it under a new name so you do not
+  overwrite a campaign you care about.
 - A save made with mods needs the same mods to load correctly: load it through the loader with the
   same mods switched on.
 
@@ -158,6 +160,7 @@ in the old version may not work in the new one.
 REMOVING IT
 -----------
 Delete this folder, and %LOCALAPPDATA%\GeoplaneticalModLauncher (the frozen game, its saves and the
-window's settings): back up the saves in its game-data\saves folder first if you want to keep them.
+window's settings): back up the saves in its game-data\saves and game-data\autosaves-local folders
+first if you want to keep them.
 Nothing else was installed or changed. Saves you made with mods in the live Steam game stay in your
 normal save list; load them only through the loader.
