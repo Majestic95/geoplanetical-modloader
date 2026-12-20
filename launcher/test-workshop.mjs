@@ -39,13 +39,13 @@ const write = (file, text) => { mkdirSync(join(file, '..'), { recursive: true })
 const json = (file, o) => write(file, JSON.stringify(o, null, 2));
 // A loader mod folder: a page-script mod (format 2), or with `patches` a code mod.
 function mod(dir, id, { version = '1.0.0', patches = false, bad = false, requires = null } = {}) {
-  if (bad) return json(join(dir, 'mod.json'), { id, name: id, version, description: 'd', builds: ['27483098'], unknownField: 1 });
+  if (bad) return json(join(dir, 'mod.json'), { id, name: id, version, description: 'd', builds: ['27533061'], unknownField: 1 });
   if (patches) {
     json(join(dir, 'patches', 'p.json'), { id: 'p', effect: 'e', bundle: 'simulation-worker.bundle.js', edits: [{ anchor: 'a', find: 'b', replace: 'c' }] });
-    return json(join(dir, 'mod.json'), { id, name: id, version, description: 'd', builds: ['27483098'], patches: ['patches/p.json'] });
+    return json(join(dir, 'mod.json'), { id, name: id, version, description: 'd', builds: ['27533061'], patches: ['patches/p.json'] });
   }
   write(join(dir, 'page.js'), 'document.title = document.title;');
-  return json(join(dir, 'mod.json'), { id, name: id, version, description: 'd', format: 2, builds: ['27483098'], scripts: ['page.js'], ...(requires ? { requires } : {}) });
+  return json(join(dir, 'mod.json'), { id, name: id, version, description: 'd', format: 2, builds: ['27533061'], scripts: ['page.js'], ...(requires ? { requires } : {}) });
 }
 // The game's own entry at an item's top (read by the game's mod menu, never by the loader).
 const gameManifest = (item, id) => json(join(item, 'mod.json'), { id, version: '1', contentApi: 1, tier: 'presentation', name: id, description: 'x' });

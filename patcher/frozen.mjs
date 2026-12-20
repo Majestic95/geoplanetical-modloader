@@ -27,19 +27,19 @@ import { APP_ID } from './game.mjs';
 
 // The build this loader release plays. Moving it is a release decision: mods add the new build to `builds`.
 export const PIN = Object.freeze({
-  build: '27483098',
-  version: '1.2.7',
+  build: '27533061',
+  version: '1.2.8',
   depot: '940231',
-  manifest: '3312786715953073488',
+  manifest: '6489347635860448868',
   // resources\app.asar: its size, the SHA-256 of its JSON index (the bytes after the 16-byte header, as long as its
   // offset 12 says), and the SHA-256 of the whole file
-  asarSize: 3939364087,
-  asarIndexSha256: '0c9b69a5068869543e26428ebe2ef74d0cf70d49c379621c7bfd3b7860edc85b',
-  asarSha256: '5ad63e073f697e5de8a2471f3baeccc4ecba6e1f89a87a7e3205ad64c18707c6',
+  asarSize: 3940465005,
+  asarIndexSha256: '963ffbb2f07ae8860bd0f10c53576026cceb72acde049c7d711a10899c53e48f',
+  asarSha256: '7915f07cdfab3a275c4887573c485ecd5a6b4617044fba27b2319b329781d2ae',
   // every file outside resources\app.asar (124 files, resources\app.asar.unpacked included): their total size, and
   // folderSha256
-  folderBytes: 506578820,
-  folderSha256: 'b9f9a1106aa76284c4d54d8ad1cf7c0336b08648b2819723fbc62d5a84102b5e',
+  folderBytes: 506187417,
+  folderSha256: '6bb061ebdf6ea48de13f9871c6c742d572f78085e255b29b6a7a111b846d9682',
 });
 
 export const GAME_EXE = 'Geoplanetical.exe';
@@ -65,7 +65,7 @@ export function frozenPlaces(root = FROZEN_ROOT) {
 }
 // The saves of the Steam game (the game's userData is %APPDATA%\Geoplanetical; saves in its saves folder).
 export const STEAM_SAVES = process.env.APPDATA ? join(process.env.APPDATA, 'Geoplanetical', 'saves') : null;
-// Beside its saves folder, where game 1.2.7 keeps a campaign's older autosaves (Steam Cloud syncs only saves).
+// Beside its saves folder, where game 1.2.8 keeps a campaign's older autosaves (Steam Cloud syncs only saves).
 const OLDER_AUTOSAVES = 'autosaves-local';
 
 // A file error for the player's eyes: the system's code (ENOENT, EACCES, ...). Its own message names the full path,

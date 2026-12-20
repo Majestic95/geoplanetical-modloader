@@ -117,10 +117,10 @@ SAVES
 - When a loader release moves the frozen game to a new game version, the loader no longer starts the old
   version, and games saved in it may not work in the new one: they stay in the save list but may not load,
   or may not play correctly (the same goes for older Steam saves copied in the first time). Loader 0.15.0
-  moves to game 1.2.7: games saved in 1.2.0 to 1.2.6 show the game's own warning that they might be
+  moves to game 1.2.8: games saved in 1.2.0 to 1.2.7 show the game's own warning that they might be
   incompatible, and saves from game 1.1.5 or earlier are not supported there. Keep playing those games
   with your current loader until you are ready to leave them, then update.
-- Steam Cloud syncs your Steam game's saves (in game 1.2.7: your own saves, and the latest autosave of
+- Steam Cloud syncs your Steam game's saves (in game 1.2.8: your own saves, and the latest autosave of
   each campaign). When you try a new mod, start a new game and save it under a new name so you do not
   overwrite a campaign you care about.
 - A save made with mods needs the same mods to load correctly: load it through the loader with the

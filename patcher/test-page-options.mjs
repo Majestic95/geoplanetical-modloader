@@ -1,6 +1,6 @@
 // Checks for campaign rules and order choices (mod format 4, patcher/page-options.mjs): what mod.json may declare and
 // what is refused (each message naming the file), the code the loader writes into a page shaped like the game's (game
-// build 27483098), how the order panel behaves with it, run in a sandbox with the game's functions stubbed, and the
+// build 27533061), how the order panel behaves with it, run in a sandbox with the game's functions stubbed, and the
 // check against the simulation's rules table.
 // Usage: node patcher/test-page-options.mjs
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -97,7 +97,7 @@ await expect('a broken declaration lists the mod as broken, naming the file', ()
 }, { check: r => !r.mods.length && r.broken.length === 1 && NAMES_FILE.test(r.broken[0].error) && r.broken[0].id === 'settings' });
 rmSync(root, { recursive: true, force: true });
 
-// ---- A page shaped like the game's (27483098): the same code at each place the loader changes ---------------------
+// ---- A page shaped like the game's (27533061): the same code at each place the loader changes ---------------------
 const PAGE = [
   'var XMe={"menu.new":"Nouvelle partie"},tPe={"menu.new":"New game"};var E0={fr:XMe,en:tPe};',
   'var LANG="en";function o(k){let t=E0[LANG];return t&&k in t?t[k]:k in tPe?tPe[k]:k}',
