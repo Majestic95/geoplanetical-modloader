@@ -15,6 +15,8 @@
 - When your Steam saves are copied into the frozen game (once, before it is first played), the older autosaves are
   copied too: game 1.2.7 keeps them in a folder of their own (`autosaves-local`), beside its saves. A frozen game that
   already has its saves stays as it is.
+- When Steam cannot download the frozen game, the loader says so at once, with Steam's reason. Before, it went on showing
+  the download as running for up to four hours.
 - No change to the mod format.
 
 ## 0.14.0 (2026-12-10)

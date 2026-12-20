@@ -219,6 +219,23 @@ try {
     r => r.started?.mb === 2889 && r.started.files === 95 && !r.done && r.offset < readFileSync(logFile).length);
   appendFileSync(logFile, `lete : "C:\\program files (x86)\\steam\\steamapps\\content\\app_940230\\depot_940231" (manifest ${PIN.manifest}) \n`);
   await expect('log: the pinned manifest\'s completion is seen once its line is whole', () => readDownloadLog(logFile, seen.offset), r => r.done === true);
+  const readLines = async (...lines) => { writeFileSync(logFile, lines.map(l => `[t] ${l} \n`).join('')); return readDownloadLog(logFile, 0); };
+  const STARTED = `Downloading depot ${PIN.depot} (143 files, 3199 MB) ...`;
+  const FAILED = `Depot download failed : Failed updating depot ${PIN.depot} while starting download (No connection to content servers)`;
+  await expect('log: a failed download gives Steam\'s reason', () => readLines(STARTED, FAILED), r => r.failed === 'No connection to content servers' && !r.done);
+  await expect('log: a failure that names no depot counts, with its whole text', () => readLines('Depot download failed : Manifest not available'), r => r.failed === 'Manifest not available');
+  await expect('log: another depot\'s failure does not count', () => readLines(STARTED, FAILED.replace(PIN.depot, '123')), r => r.failed === null && r.started !== null);
+  await expect('log: a failure that names no depot is for the download Steam last started', async () => [
+    (await readLines('Downloading depot 123 (5 files, 10 MB) ...', 'Depot download failed : Manifest not available')).failed,
+    (await readLines('Downloading depot 123 (5 files, 10 MB) ...', STARTED, 'Depot download failed : Manifest not available')).failed],
+  r => r[0] === null && r[1] === 'Manifest not available');
+  await expect('log: a download started again after a completion, then failed, is a failure', () => readLines(
+    STARTED, `Depot download complete : "C:\\y" (manifest ${PIN.manifest})`, STARTED, FAILED), r => r.done === false && r.failed === 'No connection to content servers');
+  await expect('log: the download started again, or complete, after a failure is not a failure', async () => [
+    (await readLines(STARTED, FAILED, STARTED)).failed,
+    await readLines(FAILED, `Depot download complete : "C:\\y" (manifest ${PIN.manifest})`)],
+  r => r[0] === null && r[1].failed === null && r[1].done === true);
+  await expect('log: the reason is one short line without control characters', () => readLines(`Depot download failed : \u202e\u0007${'x'.repeat(500)}`), r => r.failed === 'x'.repeat(120));
   await expect('log: a log started again (Steam restarted) is read from the start', async () => {
     writeFileSync(logFile, `[t] Depot download complete : "C:\\z" (manifest ${PIN.manifest})\n`);
     return readDownloadLog(logFile, 10 ** 6);
@@ -249,6 +266,19 @@ try {
     await steamDownload({ steam: join(root, 'no-steam.exe'), steamDir, places: p, pin, inUse: no, onStatus: s => steps.push(s.step) });
     return [(await checkFolder(p.game, { pin })).ok, steps.includes('waiting')];
   }, r => r[0] === true && r[1] === false);
+
+  await expect('download: Steam\'s failure ends the wait at once, with its reason; the frozen game stays as it was', async () => {
+    const steamDir = join(root, 'steam5'), p = frozenPlaces(join(root, 'loader-dl5'));
+    makeGame(p.game, { tag: 'old' }); mkdirSync(join(steamDir, 'logs'), { recursive: true });
+    const log = join(steamDir, 'logs', 'console_log.txt'), before = await tree(p.game);
+    writeFileSync(log, `[t] ${FAILED.replace('No connection', 'An earlier failure')} \n`); // (before the click)
+    let err = null;
+    try {
+      await steamDownload({ steam: join(root, 'no-steam.exe'), steamDir, places: p, pin, inUse: no, pollMs: 20, timeoutMs: 20000, copyText: async () => true,
+        onStatus: s => { if (s.step === 'waiting') setTimeout(() => appendFileSync(log, `[t] ${STARTED} \n[t] ${FAILED} \n`), 200); } });
+    } catch (e) { err = e; }
+    return [err?.said, err?.message, await tree(p.game) === before];
+  }, r => r[0] === true && /Steam says: No connection to content servers/.test(r[1]) && r[2] === true);
 
   // Fixes from review.
   await expect('check: a folder that is itself a junction is refused (even to the real build)', async () => {

@@ -186,13 +186,21 @@ export const downloadCommand = (pin = PIN) => `download_depot ${APP_ID} ${pin.de
 export const downloadFolder = (steamDir, pin = PIN) => join(steamDir, 'steamapps', 'content', `app_${APP_ID}`, `depot_${pin.depot}`);
 export const steamConsoleLog = steamDir => join(steamDir, 'logs', 'console_log.txt');
 
-// What Steam added to its console log since `offset` (whole lines only): { offset, started, done }. started: { files,
-// mb } once Steam says it downloads the pinned depot; done: Steam says the pinned manifest's download is complete. A
-// log shorter than `offset` was started again (Steam restarted): it is read from the start. Offsets count bytes.
+// Steam's reason for a failed download, for the player: the part it puts in brackets at the end of the line, if any.
+// (text from a log file: one short line, without control, invisible or direction characters)
+const failureReason = text => (text.match(/\(([^()]+)\)\s*$/)?.[1] ?? text)
+  .replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, ' ').trim().slice(0, 120) || 'no reason given';
+
+// What Steam added to its console log since `offset` (whole lines only): { offset, started, done, failed }. started:
+// { files, mb } once Steam says it downloads the pinned depot; done: Steam says the pinned manifest's download is
+// complete; failed: Steam's reason when it says the download failed, else null. The pinned depot's download starting
+// again clears both, and a completion wins over a failure. A failure counts for the depot its line names, else for the
+// depot Steam last said it downloads, else for the pinned one. A log shorter than `offset` was started again (Steam
+// restarted): it is read from the start. Offsets count bytes.
 const LOG_PIECE = 4 * 1024 * 1024;
 export async function readDownloadLog(file, offset, pin = PIN) {
   let fh;
-  try { fh = await open(file, 'r'); } catch { return { offset, started: null, done: false }; }
+  try { fh = await open(file, 'r'); } catch { return { offset, started: null, done: false, failed: null }; }
   try {
     const { size } = await fh.stat();
     if (size < offset) offset = 0;
@@ -202,14 +210,17 @@ export async function readDownloadLog(file, offset, pin = PIN) {
     let end = buf.lastIndexOf(0x0a) + 1;
     // (a line longer than a whole piece is skipped rather than waited for)
     if (!end && length === LOG_PIECE) end = length;
-    let started = null, done = false;
+    let started = null, done = false, failed = null, depot = pin.depot;
     for (const line of buf.subarray(0, end).toString('utf8').split('\n')) {
       const s = line.match(/Downloading depot (\d+) \((\d+) files, (\d+) MB\)/);
-      if (s && s[1] === pin.depot) started = { files: Number(s[2]), mb: Number(s[3]) };
+      if (s) depot = s[1];
+      if (s && depot === pin.depot) { started = { files: Number(s[2]), mb: Number(s[3]) }; done = false; failed = null; }
       const d = line.match(/Depot download complete : "[^"]*" \(manifest (\d+)\)/);
       if (d && d[1] === pin.manifest) done = true;
+      const f = line.match(/Depot download failed\s*:?\s*(.*)/);
+      if (f && (f[1].match(/\bdepot (\d+)/)?.[1] ?? depot) === pin.depot) failed = failureReason(f[1]);
     }
-    return { offset: offset + end, started, done };
+    return { offset: offset + end, started, done, failed: done ? null : failed };
   } finally {
     await fh.close();
   }
@@ -259,8 +270,9 @@ export async function takeDownload(src, places, { pin = PIN, onProgress = () => 
 // download is complete (the folder is also looked at now and then, in case the log says nothing; a folder Steam is
 // still writing is waited for). onStatus({ step, ... }): 'waiting' (the player pastes the command), 'downloading'
 // ({ mb }), then the copy's steps. Ends with the copy in place, or throws (an AbortError when cancelled through
-// `signal`; a said() error after DOWNLOAD_MS).
-export async function steamDownload({ steam, steamDir, places, pin = PIN, onStatus = () => {}, signal, log = () => {}, pollMs = 2000, folderEveryMs = 30000, timeoutMs = DOWNLOAD_MS, inUse }) {
+// `signal`; a said() error when Steam says the download failed, or after DOWNLOAD_MS). `copyText` is for tests (the
+// clipboard is the player's).
+export async function steamDownload({ steam, steamDir, places, pin = PIN, onStatus = () => {}, signal, log = () => {}, pollMs = 2000, folderEveryMs = 30000, timeoutMs = DOWNLOAD_MS, inUse, copyText = toClipboard }) {
   const folder = downloadFolder(steamDir, pin), logFile = steamConsoleLog(steamDir);
   const take = quiet => takeDownload(folder, places, { pin, onProgress: onStatus, signal, log, quiet, inUse });
   if (existsSync(folder) && (await checkFolder(folder, { pin, signal })).ok) {
@@ -270,7 +282,7 @@ export async function steamDownload({ steam, steamDir, places, pin = PIN, onStat
     log('it is not complete; asking Steam for it again');
   }
   let offset = await sizeOf(logFile);
-  const copied = await toClipboard(downloadCommand(pin));
+  const copied = await copyText(downloadCommand(pin));
   openSteamConsole(steam, log);
   log(`asked for Steam's download: ${downloadCommand(pin)} (${copied ? 'on the clipboard' : 'the clipboard could not be set'})`);
   onStatus({ step: 'waiting', command: downloadCommand(pin), clipboard: copied });
@@ -285,6 +297,9 @@ export async function steamDownload({ steam, steamDir, places, pin = PIN, onStat
     if (seen.done) {
       log('Steam finished the download');
       return take(false);
+    }
+    if (seen.failed) {
+      throw said(`Steam could not download the game (Steam says: ${seen.failed}). The loader changed nothing. Try again; if it fails again, close Steam completely, start it and try once more.`);
     }
     // (once a look found the folder unfinished, only Steam's log line counts: hashing it again and again would compete
     // with Steam's own writing)

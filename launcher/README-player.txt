@@ -129,6 +129,8 @@ SAVES
 
 WHEN SOMETHING GOES WRONG
 -------------------------
+- "Steam could not download the game": Steam started the frozen game's download and gave up. Try again;
+  if it fails again, close Steam completely (Steam menu, Exit), start it and try once more.
 - A mod listed as broken: its files are damaged or incomplete, or it needs a newer loader. The list
   says which. Download the mod again, or update the loader.
 - Two mods that change the same part of the game cannot run together; the loader names both and
